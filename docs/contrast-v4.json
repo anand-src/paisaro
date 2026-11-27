@@ -1,0 +1,218 @@
+[
+  {
+    "theme": "dark",
+    "foreground": "ink",
+    "surface": "surface",
+    "ratio": 15.946697713275396
+  },
+  {
+    "theme": "dark",
+    "foreground": "muted",
+    "surface": "surface",
+    "ratio": 6.5071663960921216
+  },
+  {
+    "theme": "dark",
+    "foreground": "income",
+    "surface": "surface",
+    "ratio": 9.574905754732926
+  },
+  {
+    "theme": "dark",
+    "foreground": "expense",
+    "surface": "surface",
+    "ratio": 6.031731997559279
+  },
+  {
+    "theme": "dark",
+    "foreground": "transfer",
+    "surface": "surface",
+    "ratio": 8.885277811361014
+  },
+  {
+    "theme": "dark",
+    "foreground": "warning",
+    "surface": "surface",
+    "ratio": 9.994611486303898
+  },
+  {
+    "theme": "dark",
+    "foreground": "ink",
+    "surface": "background",
+    "ratio": 17.99677505192294
+  },
+  {
+    "theme": "dark",
+    "foreground": "muted",
+    "surface": "background",
+    "ratio": 7.34371541754449
+  },
+  {
+    "theme": "dark",
+    "foreground": "income",
+    "surface": "background",
+    "ratio": 10.805837553930624
+  },
+  {
+    "theme": "dark",
+    "foreground": "expense",
+    "surface": "background",
+    "ratio": 6.807160070714352
+  },
+  {
+    "theme": "dark",
+    "foreground": "transfer",
+    "surface": "background",
+    "ratio": 10.02755234469558
+  },
+  {
+    "theme": "dark",
+    "foreground": "warning",
+    "surface": "background",
+    "ratio": 11.279499861631953
+  },
+  {
+    "theme": "dark",
+    "foreground": "status income",
+    "surface": "tinted status",
+    "ratio": 8.407915916565235
+  },
+  {
+    "theme": "dark",
+    "foreground": "status expense",
+    "surface": "tinted status",
+    "ratio": 8.268756531665783
+  },
+  {
+    "theme": "dark",
+    "foreground": "status warning",
+    "surface": "tinted status",
+    "ratio": 8.633292104809273
+  },
+  {
+    "theme": "dark",
+    "foreground": "status custom green label",
+    "surface": "tinted status",
+    "ratio": 7.301503636257737
+  },
+  {
+    "theme": "dark",
+    "foreground": "nav inactive",
+    "surface": "worst-case glass",
+    "ratio": 5.501848045582241
+  },
+  {
+    "theme": "dark",
+    "foreground": "nav active",
+    "surface": "worst-case glass",
+    "ratio": 7.076339580787503
+  },
+  {
+    "theme": "light",
+    "foreground": "ink",
+    "surface": "surface",
+    "ratio": 17.85253496299567
+  },
+  {
+    "theme": "light",
+    "foreground": "muted",
+    "surface": "surface",
+    "ratio": 4.963085385660014
+  },
+  {
+    "theme": "light",
+    "foreground": "income",
+    "surface": "surface",
+    "ratio": 4.920110870519134
+  },
+  {
+    "theme": "light",
+    "foreground": "expense",
+    "surface": "surface",
+    "ratio": 5.023014919215445
+  },
+  {
+    "theme": "light",
+    "foreground": "transfer",
+    "surface": "surface",
+    "ratio": 5.55116904299617
+  },
+  {
+    "theme": "light",
+    "foreground": "warning",
+    "surface": "surface",
+    "ratio": 5.879565161360454
+  },
+  {
+    "theme": "light",
+    "foreground": "ink",
+    "surface": "background",
+    "ratio": 16.530790964979033
+  },
+  {
+    "theme": "light",
+    "foreground": "muted",
+    "surface": "background",
+    "ratio": 4.595634581965331
+  },
+  {
+    "theme": "light",
+    "foreground": "income",
+    "surface": "background",
+    "ratio": 4.5558417610529105
+  },
+  {
+    "theme": "light",
+    "foreground": "expense",
+    "surface": "background",
+    "ratio": 4.6511271265191985
+  },
+  {
+    "theme": "light",
+    "foreground": "transfer",
+    "surface": "background",
+    "ratio": 5.140178425710482
+  },
+  {
+    "theme": "light",
+    "foreground": "warning",
+    "surface": "background",
+    "ratio": 5.444261156686383
+  },
+  {
+    "theme": "light",
+    "foreground": "status income",
+    "surface": "tinted status",
+    "ratio": 5.432962070903955
+  },
+  {
+    "theme": "light",
+    "foreground": "status expense",
+    "surface": "tinted status",
+    "ratio": 5.559635551895267
+  },
+  {
+    "theme": "light",
+    "foreground": "status warning",
+    "surface": "tinted status",
+    "ratio": 6.310783326782303
+  },
+  {
+    "theme": "light",
+    "foreground": "status custom green label",
+    "surface": "tinted status",
+    "ratio": 7.83365111450703
+  },
+  {
+    "theme": "light",
+    "foreground": "nav inactive",
+    "surface": "worst-case glass",
+    "ratio": 5.277802170147713
+  },
+  {
+    "theme": "light",
+    "foreground": "nav active",
+    "surface": "worst-case glass",
+    "ratio": 5.255001610480914
+  }
+]

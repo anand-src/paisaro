@@ -1,0 +1,40 @@
+﻿[
+    {
+        "path":  "C:\\Users\\anand\\OneDrive\\Desktop\\Paisaro\\dist\\paisaro-v4-1.0.0-release.apk",
+        "sha256":  "36F6C04E5E9437B7878BDAF0E9B0B19E2CE06BE79850C356DD4B4D1A0CECBB9D",
+        "libraries":  [
+                          {
+                              "bytes":  8782728,
+                              "path":  "lib/arm64-v8a/libapp.so"
+                          },
+                          {
+                              "bytes":  9732680,
+                              "path":  "lib/armeabi-v7a/libapp.so"
+                          },
+                          {
+                              "bytes":  9044872,
+                              "path":  "lib/x86_64/libapp.so"
+                          }
+                      ],
+        "bytes":  69547981
+    },
+    {
+        "path":  "C:\\Users\\anand\\OneDrive\\Desktop\\Paisaro\\dist\\paisaro-v4-1.0.0-release.aab",
+        "sha256":  "10F6054F073CDD945179E47D62784CA88A0D503333774911AB5B4C648CB92EDE",
+        "libraries":  [
+                          {
+                              "bytes":  8782728,
+                              "path":  "base/lib/arm64-v8a/libapp.so"
+                          },
+                          {
+                              "bytes":  9732680,
+                              "path":  "base/lib/armeabi-v7a/libapp.so"
+                          },
+                          {
+                              "bytes":  9044872,
+                              "path":  "base/lib/x86_64/libapp.so"
+                          }
+                      ],
+        "bytes":  67483809
+    }
+]

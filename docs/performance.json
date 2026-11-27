@@ -1,0 +1,43 @@
+{
+  "environment": "Windows Flutter test, in-memory SQLite, warm queries, 10 samples",
+  "measured_at": "2026-11-27T16:22:39.482929",
+  "scope": "SQL timings only; not native scrolling FPS or disk performance",
+  "results": [
+    {
+      "transactions": 1000,
+      "seed_ms": 13,
+      "history30_median_ms": 3.116,
+      "history30_max_ms": 4.088,
+      "account30_median_ms": 4.435,
+      "account30_max_ms": 6.447,
+      "search30_median_ms": 5.581,
+      "search30_max_ms": 7.8,
+      "spending_median_ms": 2.251,
+      "spending_max_ms": 3.495
+    },
+    {
+      "transactions": 10000,
+      "seed_ms": 36,
+      "history30_median_ms": 2.111,
+      "history30_max_ms": 2.86,
+      "account30_median_ms": 1.275,
+      "account30_max_ms": 1.673,
+      "search30_median_ms": 0.645,
+      "search30_max_ms": 1.818,
+      "spending_median_ms": 6.553,
+      "spending_max_ms": 7.894
+    },
+    {
+      "transactions": 50000,
+      "seed_ms": 142,
+      "history30_median_ms": 0.528,
+      "history30_max_ms": 1.586,
+      "account30_median_ms": 0.824,
+      "account30_max_ms": 5.2,
+      "search30_median_ms": 57.042,
+      "search30_max_ms": 71.711,
+      "spending_median_ms": 31.462,
+      "spending_max_ms": 36.308
+    }
+  ]
+}
