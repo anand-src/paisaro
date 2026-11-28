@@ -52,6 +52,8 @@ void main() {
           await tester.tap(find.text(tab).last);
           await tester.pumpAndSettle();
           if (carousel && tab == 'Accounts') {
+            await tester.tap(find.byKey(const ValueKey('account-page-1')));
+            await tester.pumpAndSettle();
             await tester.fling(
               find.byType(PageView),
               const Offset(-300, 0),

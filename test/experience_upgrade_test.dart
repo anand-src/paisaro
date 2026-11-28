@@ -7,7 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paisaro/app/flows.dart';
 import 'package:paisaro/app/labels.dart';
-import 'package:paisaro/app/welcome.dart';
+import 'package:paisaro/app/profile.dart';
 import 'package:paisaro/app/transaction_row.dart';
 import 'package:paisaro/core/csv_io.dart';
 import 'package:paisaro/core/database.dart';
@@ -20,8 +20,8 @@ void main() {
   testWidgets('pagination remains functional with Android Remove animations', (
     tester,
   ) async {
-    tester.view.physicalSize=const Size(390,1000);
-    tester.view.devicePixelRatio=1;
+    tester.view.physicalSize = const Size(390, 1000);
+    tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     tester.platformDispatcher.accessibilityFeaturesTestValue =
@@ -302,10 +302,16 @@ void main() {
       );
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
-      expect(find.byType(WelcomePage), findsOneWidget);
-      await tester.tap(find.text('Get Started'));
+      expect(find.byType(ProfilePage), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField), '  Ananya  ');
+      await tester.pump();
+      await tester.ensureVisible(find.text('Continue'));
+      await tester.tap(find.text('Continue'));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
       await tester.pumpAndSettle();
-      expect(find.text('Create first account'), findsOneWidget);
+      expect(find.text('Total balance'), findsOneWidget);
       expect(
         (await db.rows(
           "SELECT value FROM settings WHERE key='welcome_completed'",
@@ -315,8 +321,8 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
-      expect(find.byType(WelcomePage), findsNothing);
-      expect(find.text('Create first account'), findsOneWidget);
+      expect(find.byType(ProfilePage), findsNothing);
+      expect(find.text('Total balance'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
@@ -337,7 +343,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(WelcomePage), findsNothing);
+      expect(find.byType(ProfilePage), findsNothing);
       expect(
         await db.rows('SELECT * FROM entries ORDER BY event,account'),
         before,
@@ -407,6 +413,8 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      final db = Ledger(NativeDatabase.memory());
+      addTearDown(db.close);
       await tester.pumpWidget(
         discovery.host(
           MediaQuery(
@@ -415,14 +423,23 @@ void main() {
               textScaler: TextScaler.linear(2),
               disableAnimations: true,
             ),
-            child: WelcomePage(onContinue: () async {}),
+            child: ProfilePage(db: db, onContinue: () async {}),
           ),
           locale: locale,
           dark: true,
         ),
       );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byType(FilledButton));
+      await tester.scrollUntilVisible(
+        find.byType(FilledButton),
+        150,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(tester.takeException(), isNull);
     });
   }

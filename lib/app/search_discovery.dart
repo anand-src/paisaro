@@ -1,16 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:convert';
-import 'dart:typed_data';
-
-import 'package:file_picker/file_picker.dart';
 
 import 'package:flutter/material.dart';
 
 import '../core/database.dart';
 import '../core/money.dart';
 import '../core/finance_insights.dart';
-import '../core/csv_io.dart';
 import '../l10n/app_localizations.dart';
 import 'design.dart';
 import 'flows.dart';
@@ -94,7 +89,6 @@ class _SearchDiscoveryPageState extends State<SearchDiscoveryPage> {
   int? minimum, maximum;
   int rowLimit = 10;
   HistoryOrder order = HistoryOrder.newest;
-  bool exporting = false;
   bool pending = false;
   (List<Map<String, dynamic>>, List<Map<String, dynamic>>)? lastLayout;
   late Future<(List<Map<String, dynamic>>, List<Map<String, dynamic>>)> data;
@@ -294,35 +288,6 @@ class _SearchDiscoveryPageState extends State<SearchDiscoveryPage> {
     DiscoveryPeriod.thisWeek => s.thisWeek,
     DiscoveryPeriod.custom => s.customDateRange,
   };
-  Future<void> exportMatching() async {
-    if (exporting) return;
-    final current = scope, currentOrder = order;
-    setState(() => exporting = true);
-    try {
-      final result = await widget.db.searchHistory(
-        current,
-        order: currentOrder,
-        limit: -1,
-      );
-      if (!mounted) return;
-      final bytes = Uint8List.fromList(
-        utf8.encode(exportHistoryRows(result.rows)),
-      );
-      await FilePicker.saveFile(
-        dialogTitle: s.exportCsv,
-        fileName: 'paisaro-search.csv',
-        bytes: bytes,
-      );
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(s.failed)));
-      }
-    } finally {
-      if (mounted) setState(() => exporting = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = Brand.colors(context);
@@ -365,25 +330,14 @@ class _SearchDiscoveryPageState extends State<SearchDiscoveryPage> {
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)),
           ),
         ),
-        const SizedBox(height: 24),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            onPressed: exporting ? null : exportMatching,
-            icon: const Icon(Icons.ios_share_outlined, size: 18),
-            label: Text(s.exportCsv),
-          ),
-        ),
+        const SizedBox(height: 16),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 12,
           runSpacing: 4,
           children: [
-            Text(
-              s.overview,
-              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600),
-            ),
+            Text(s.overview, style: Brand.sectionTitle),
             Semantics(
               container: true,
               button: true,
@@ -462,70 +416,80 @@ class _SearchDiscoveryPageState extends State<SearchDiscoveryPage> {
                   padding: EdgeInsets.zero,
                   child: LayoutBuilder(
                     builder: (context, box) {
-                      final incoming = metric(
-                        s.income,
-                        income,
-                        discoverySeries(days, range, 'income'),
-                        c.income,
-                      );
-                      final outgoing = metric(
-                        s.expenses,
-                        expense,
-                        discoverySeries(days, range, 'expense'),
-                        c.expense,
-                      );
-                      final net = Tooltip(
-                        message: s.filteredNetHelp,
-                        child: metric(
-                          s.netBalance,
-                          income - expense,
-                          const [],
-                          c.transfer,
-                        ),
-                      );
-                      double width(int value) {
-                        final measure = TextPainter(
+                      double amountWidth(int value) {
+                        final painter = TextPainter(
                           text: TextSpan(
                             text: widget.hidden ? '••••' : rupees(value),
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w600,
+                            style: DefaultTextStyle.of(context).style.copyWith(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                           textDirection: Directionality.of(context),
                           textScaler: MediaQuery.textScalerOf(context),
                         )..layout();
-                        return measure.width;
+                        final width = painter.width;
+                        painter.dispose();
+                        return width;
                       }
 
-                      final long =
-                          math.max(
-                            math.max(width(income), width(expense)),
-                            width(income - expense),
-                          ) >
-                          (box.maxWidth - 24) / 3 - 28;
-                      return MediaQuery.textScalerOf(context).scale(14) > 21 ||
-                              long
-                          ? Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                incoming,
-                                const SizedBox(height: 10),
-                                outgoing,
-                                const SizedBox(height: 10),
-                                net,
-                              ],
-                            )
-                          : Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(child: incoming),
-                                const SizedBox(width: 12),
-                                Expanded(child: outgoing),
-                                const SizedBox(width: 12),
-                                Expanded(child: net),
-                              ],
-                            );
+                      final columnWidth = (box.maxWidth - 48) / 3;
+                      final compact =
+                          box.maxWidth >= 270 &&
+                          MediaQuery.textScalerOf(context).scale(14) <= 21 &&
+                          [
+                            income,
+                            expense,
+                            income - expense,
+                          ].every((value) => amountWidth(value) <= columnWidth);
+                      final summaries = [
+                        summaryMetric(s.income, income, c.income),
+                        summaryMetric(s.expenses, expense, c.expense),
+                        Tooltip(
+                          message: s.filteredNetHelp,
+                          child: summaryMetric(
+                            s.netBalance,
+                            income - expense,
+                            c.transfer,
+                          ),
+                        ),
+                      ];
+                      return Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (compact)
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  for (
+                                    var i = 0;
+                                    i < summaries.length;
+                                    i++
+                                  ) ...[
+                                    if (i > 0) const SizedBox(width: 10),
+                                    Expanded(child: summaries[i]),
+                                  ],
+                                ],
+                              )
+                            else
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  for (
+                                    var i = 0;
+                                    i < summaries.length;
+                                    i++
+                                  ) ...[
+                                    if (i > 0) const SizedBox(height: 12),
+                                    summaries[i],
+                                  ],
+                                ],
+                              ),
+                          ],
+                        ),
+                      );
                     },
                   ),
                 ),
@@ -570,13 +534,7 @@ class _SearchDiscoveryPageState extends State<SearchDiscoveryPage> {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        s.transactions,
-                        style: const TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                      child: Text(s.transactions, style: Brand.sectionTitle),
                     ),
                     TextButton(
                       onPressed: () {
@@ -654,92 +612,25 @@ class _SearchDiscoveryPageState extends State<SearchDiscoveryPage> {
     HistoryOrder.name => s.transactionName,
   };
 
-  Widget metric(String title, int amount, List<int> series, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Brand.colors(context).surface,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
+  Widget summaryMetric(String title, int amount, Color color) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: TextStyle(fontSize: 13, color: color)),
+        const SizedBox(height: 4),
+        FittedBox(
+          alignment: Alignment.centerLeft,
+          fit: BoxFit.scaleDown,
+          child: MoneyText(
+            widget.hidden ? '••••' : rupees(amount),
             style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
               color: color,
             ),
           ),
-          const SizedBox(height: 6),
-          MoneyText(
-            widget.hidden ? '••••' : rupees(amount),
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 12),
-          if (widget.hidden || series.isEmpty)
-            const SizedBox(height: 30)
-          else
-            Semantics(
-              label: '$title · ${s.periodTrend}',
-              image: true,
-              child: SizedBox(
-                height: 30,
-                width: double.infinity,
-                child: CustomPaint(painter: CashFlowSparkline(series, color)),
-              ),
-            ),
-        ],
-      ),
+        ),
+      ],
     );
   }
-}
-
-class CashFlowSparkline extends CustomPainter {
-  CashFlowSparkline(this.values, this.color);
-  final List<int> values;
-  final Color color;
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (values.isEmpty) return;
-    final maxValue = values.fold<int>(0, math.max);
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final path = Path();
-    for (var i = 0; i < values.length; i++) {
-      final x = values.length == 1
-          ? size.width / 2
-          : i * size.width / (values.length - 1);
-      final y =
-          size.height -
-          2 -
-          (maxValue == 0 ? 0 : values[i] / maxValue * (size.height - 4));
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
-    }
-    if (values.length == 1) {
-      canvas.drawCircle(
-        Offset(
-          size.width / 2,
-          size.height - 2 - (maxValue == 0 ? 0 : size.height - 4),
-        ),
-        2,
-        Paint()..color = color,
-      );
-    } else {
-      canvas.drawPath(path, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CashFlowSparkline old) =>
-      old.values != values || old.color != color;
 }

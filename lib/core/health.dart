@@ -44,7 +44,7 @@ Future<List<HealthIssue>> checkHealth(Ledger db) async {
   add(
     'unknownKind',
     await db.rows(
-      "SELECT id,kind FROM events WHERE kind NOT IN ('opening','income','expense','transfer','loan','emi','lend','borrow','received','repaid')",
+      "SELECT id,kind FROM events WHERE kind NOT IN ('opening','adjustment_up','adjustment_down','income','expense','transfer','loan','emi','lend','borrow','received','repaid')",
     ),
     (r) => 'event ${r['id']} · ${r['kind']}',
     event: true,
@@ -98,24 +98,32 @@ Future<List<HealthIssue>> checkHealth(Ledger db) async {
   add(
     'loanSchedule',
     await db.rows(
-      'SELECT l.id,l.principal,COALESCE(SUM(i.principal),0) paid FROM loans l LEFT JOIN installments i ON i.loan=l.id GROUP BY l.id HAVING paid!=l.principal',
+      'SELECT l.id,l.principal,COALESCE(SUM(i.principal),0) paid FROM loans l LEFT JOIN installments i ON i.loan=l.id GROUP BY l.id HAVING COALESCE(SUM(i.principal),0)!=l.principal',
     ),
     (r) => 'loan ${r['id']} · ${r['paid']} of ${r['principal']}',
   );
 
   for (final loan in await db.rows(
-    "SELECT l.id,l.principal,l.rate,l.months,COUNT(i.number) n,(SELECT value FROM settings WHERE key='loan_custom_emi/'||l.id) custom_emi FROM loans l LEFT JOIN installments i ON i.loan=l.id GROUP BY l.id",
+    "SELECT l.id,l.principal,l.rate,l.months,COUNT(i.number) n,COUNT(i.paid) paid_count,SUM(CASE WHEN i.paid IS NULL THEN i.principal ELSE 0 END) remaining,(SELECT value FROM settings WHERE key='loan_emi_revised/'||l.id) revised,(SELECT value FROM settings WHERE key='loan_custom_emi/'||l.id) custom_emi FROM loans l LEFT JOIN installments i ON i.loan=l.id GROUP BY l.id",
   )) {
     try {
       final custom = loan['custom_emi'] == null
           ? null
           : int.parse(loan['custom_emi'] as String);
-      final expected = schedule(
-        loan['principal'] as int,
-        loan['rate'] as int,
-        loan['months'] as int,
-        customEmi: custom,
-      ).length;
+      final paid = loan['paid_count'] as int;
+      final revised = loan['revised'] == '1';
+      final remaining = loan['remaining'] as int;
+      final expected = revised && remaining == 0
+          ? paid
+          : (revised ? paid : 0) +
+                schedule(
+                  revised ? remaining : loan['principal'] as int,
+                  loan['rate'] as int,
+                  revised
+                      ? ((loan['n'] as int) - paid).clamp(1, 600)
+                      : loan['months'] as int,
+                  customEmi: custom,
+                ).length;
       if (loan['n'] != expected) {
         issues.add(
           HealthIssue(

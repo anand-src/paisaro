@@ -17,6 +17,7 @@ class LoansPage extends StatefulWidget {
 class _LoansPageState extends State<LoansPage> {
   AppLocalizations get s => AppLocalizations.of(context);
   late Future<List<Map<String, dynamic>>> rows;
+  bool openingForm = false;
   Future<List<Map<String, dynamic>>> load() => widget.db.rows(
     """SELECT l.*,SUM(i.interest) interest,SUM(CASE WHEN paid IS NULL THEN i.principal ELSE 0 END) remaining,COUNT(*) scheduled_months,COUNT(paid) done,MIN(CASE WHEN paid IS NULL THEN i.due END) next FROM loans l JOIN installments i ON i.loan=l.id GROUP BY l.id ORDER BY l.id DESC""",
   );
@@ -27,10 +28,27 @@ class _LoansPageState extends State<LoansPage> {
   }
 
   Future<void> form([Map<String, dynamic>? loan]) async {
+    if (openingForm) return;
+    openingForm = true;
+    try {
+      await _form(loan);
+    } finally {
+      openingForm = false;
+    }
+  }
+
+  Future<void> _form(Map<String, dynamic>? loan) async {
     final accounts = await widget.db.rows(
       "SELECT * FROM accounts WHERE archived=0 AND kind!='Credit' ORDER BY preferred DESC,id",
     );
     if (!mounted) return;
+    final next = loan == null
+        ? null
+        : (await widget.db.query(
+            'SELECT * FROM installments WHERE loan=? AND paid IS NULL ORDER BY number LIMIT 1',
+            [loan['id']],
+          )).firstOrNull;
+    if (!mounted || loan != null && next == null) return;
     int? account =
         accounts.where((a) => a['id'] == loan?['account']).firstOrNull?['id'] ??
         accounts.firstOrNull?['id'];
@@ -117,182 +135,209 @@ class _LoansPageState extends State<LoansPage> {
 
     final saved = await showDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => AlertDialog(
-          title: Text(loan == null ? s.loans : s.payEmi),
-          content: SingleChildScrollView(
-            child: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (accounts.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: Text(
-                        s.loanAccountRequired,
-                        style: TextStyle(
-                          color: Theme.of(ctx).colorScheme.error,
-                        ),
-                      ),
-                    ),
-                  if (loan == null) ...[
-                    for (final key in fields.keys)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: TextFormField(
-                          initialValue: fields[key],
-                          enabled: !busy,
-                          validator: (value) => validateField(key, value),
-                          decoration: InputDecoration(
-                            labelText: key,
-                            prefixText: key == s.principal ? '₹ ' : null,
+        builder: (ctx, set) => PopScope(
+          canPop: !busy,
+          child: AlertDialog(
+            title: Text(loan == null ? s.loans : s.payEmi),
+            content: SizedBox(
+              width: 480,
+              child: SingleChildScrollView(
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (accounts.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: Text(
+                            s.loanAccountRequired,
+                            style: TextStyle(
+                              color: Theme.of(ctx).colorScheme.error,
+                            ),
                           ),
-                          keyboardType:
-                              [
-                                s.principal,
-                                s.rate,
-                                s.tenure,
-                                s.dueDay,
-                              ].contains(key)
-                              ? const TextInputType.numberWithOptions(
-                                  decimal: true,
-                                )
-                              : TextInputType.text,
-                          onChanged: (v) => set(() => fields[key] = v),
                         ),
+                      if (loan == null) ...[
+                        for (final key in fields.keys)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: TextFormField(
+                              initialValue: fields[key],
+                              enabled: !busy,
+                              validator: (value) => validateField(key, value),
+                              decoration: InputDecoration(
+                                labelText: key,
+                                prefixText: key == s.principal ? '₹ ' : null,
+                              ),
+                              keyboardType:
+                                  [
+                                    s.principal,
+                                    s.rate,
+                                    s.tenure,
+                                    s.dueDay,
+                                  ].contains(key)
+                                  ? const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    )
+                                  : TextInputType.text,
+                              onChanged: (v) => set(() => fields[key] = v),
+                            ),
+                          ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(s.customEmi),
+                          subtitle: Text(s.customEmiHelp),
+                          value: custom,
+                          onChanged: busy
+                              ? null
+                              : (value) => set(() => custom = value),
+                        ),
+                        if (custom)
+                          TextFormField(
+                            initialValue: customAmount,
+                            enabled: !busy,
+                            validator: (value) {
+                              try {
+                                schedule(
+                                  parsePaise(fields[s.principal]!),
+                                  parsePaise(fields[s.rate]!),
+                                  int.parse(fields[s.tenure]!),
+                                  customEmi: parsePaise(value!),
+                                );
+                                return null;
+                              } catch (_) {
+                                return s.loanCustomValidation;
+                              }
+                            },
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: s.customEmi,
+                              prefixText: '₹ ',
+                            ),
+                            onChanged: (value) =>
+                                set(() => customAmount = value),
+                          ),
+                        emiPreview(),
+                        SwitchListTile(
+                          title: Text(s.existing),
+                          value: existing,
+                          onChanged: busy
+                              ? null
+                              : (v) => set(() => existing = v),
+                        ),
+                        Text(
+                          s.loanStartDate,
+                          style: Theme.of(ctx).textTheme.labelLarge,
+                        ),
+                        TextButton(
+                          onPressed: busy
+                              ? null
+                              : () async {
+                                  final picked = await showDatePicker(
+                                    context: ctx,
+                                    initialDate: date,
+                                    firstDate: DateTime(1900),
+                                    lastDate: DateTime(2200),
+                                  );
+                                  if (ctx.mounted && picked != null) {
+                                    set(() => date = picked);
+                                  }
+                                },
+                          child: Text(
+                            MaterialLocalizations.of(ctx)
+                                .formatMediumDate(date),
+                          ),
+                        ),
+                      ],
+                      if (loan != null) ...[
+                        Text(loan['name']),
+                        FinancialMetric(
+                          label: s.scheduledInstallment,
+                          value: widget.money(
+                            (next!['principal'] as int) +
+                                (next['interest'] as int),
+                          ),
+                        ),
+                        Text(
+                          s.fullInstallmentHelp,
+                          style: Theme.of(ctx).textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                      DropdownButtonFormField<int>(
+                        initialValue: account,
+                        isExpanded: true,
+                        decoration: InputDecoration(labelText: s.account),
+                        items: [
+                          for (final a in accounts)
+                            DropdownMenuItem(
+                              value: a['id'] as int,
+                              child: Text(a['name']),
+                            ),
+                        ],
+                        onChanged: busy ? null : (v) => account = v,
                       ),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(s.customEmi),
-                      subtitle: Text(s.customEmiHelp),
-                      value: custom,
-                      onChanged: busy
-                          ? null
-                          : (value) => set(() => custom = value),
-                    ),
-                    if (custom)
-                      TextFormField(
-                        initialValue: customAmount,
-                        enabled: !busy,
-                        validator: (value) {
-                          try {
-                            schedule(
+                      if (error != null) Text(error!),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: busy ? null : () => Navigator.pop(ctx),
+                child: Text(s.cancel),
+              ),
+              FilledButton(
+                onPressed: busy || accounts.isEmpty
+                    ? null
+                    : () async {
+                        if (busy) return;
+                        if (!formKey.currentState!.validate()) return;
+                        set(() => busy = true);
+                        try {
+                          if (loan == null) {
+                            await widget.db.createLoan(
+                              fields[s.groupName]!,
+                              fields[s.lender]!,
+                              account!,
                               parsePaise(fields[s.principal]!),
                               parsePaise(fields[s.rate]!),
                               int.parse(fields[s.tenure]!),
-                              customEmi: parsePaise(value!),
+                              date,
+                              int.parse(fields[s.dueDay]!),
+                              existing,
+                              fields[s.noteOptional]!,
+                              customEmi: custom
+                                  ? parsePaise(customAmount)
+                                  : null,
                             );
-                            return null;
-                          } catch (_) {
-                            return s.loanCustomValidation;
+                          } else {
+                            await widget.db.payInstallment(
+                              loan['id'],
+                              next!['number'] as int,
+                              account!,
+                              DateTime.now(),
+                            );
                           }
-                        },
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: s.customEmi,
-                          prefixText: '₹ ',
-                        ),
-                        onChanged: (value) => set(() => customAmount = value),
-                      ),
-                    emiPreview(),
-                    SwitchListTile(
-                      title: Text(s.existing),
-                      value: existing,
-                      onChanged: busy ? null : (v) => set(() => existing = v),
-                    ),
-                    Text(
-                      s.loanStartDate,
-                      style: Theme.of(ctx).textTheme.labelLarge,
-                    ),
-                    TextButton(
-                      onPressed: busy
-                          ? null
-                          : () async {
-                              final picked = await showDatePicker(
-                                context: ctx,
-                                initialDate: date,
-                                firstDate: DateTime(1900),
-                                lastDate: DateTime(2200),
-                              );
-                              if (ctx.mounted && picked != null) {
-                                set(() => date = picked);
-                              }
-                            },
-                      child: Text(
-                        MaterialLocalizations.of(ctx).formatMediumDate(date),
-                      ),
-                    ),
-                  ],
-                  if (loan != null) Text(loan['name']),
-                  DropdownButtonFormField<int>(
-                    initialValue: account,
-                    isExpanded: true,
-                    decoration: InputDecoration(labelText: s.account),
-                    items: [
-                      for (final a in accounts)
-                        DropdownMenuItem(
-                          value: a['id'] as int,
-                          child: Text(a['name']),
-                        ),
-                    ],
-                    onChanged: busy ? null : (v) => account = v,
-                  ),
-                  if (error != null) Text(error!),
-                ],
+                          if (ctx.mounted) Navigator.pop(ctx, true);
+                        } catch (_) {
+                          if (ctx.mounted) {
+                            set(() {
+                              busy = false;
+                              error = s.failed;
+                            });
+                          }
+                        }
+                      },
+                child: Text(s.save),
               ),
-            ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(s.cancel),
-            ),
-            FilledButton(
-              onPressed: busy || accounts.isEmpty
-                  ? null
-                  : () async {
-                      if (busy) return;
-                      if (!formKey.currentState!.validate()) return;
-                      set(() => busy = true);
-                      try {
-                        if (loan == null) {
-                          await widget.db.createLoan(
-                            fields[s.groupName]!,
-                            fields[s.lender]!,
-                            account!,
-                            parsePaise(fields[s.principal]!),
-                            parsePaise(fields[s.rate]!),
-                            int.parse(fields[s.tenure]!),
-                            date,
-                            int.parse(fields[s.dueDay]!),
-                            existing,
-                            fields[s.noteOptional]!,
-                            customEmi: custom ? parsePaise(customAmount) : null,
-                          );
-                        } else {
-                          await widget.db.payInstallment(
-                            loan['id'],
-                            loan['done'] + 1,
-                            account!,
-                            DateTime.now(),
-                          );
-                        }
-                        if (ctx.mounted) Navigator.pop(ctx, true);
-                      } catch (_) {
-                        if (ctx.mounted) {
-                          set(() {
-                            busy = false;
-                            error = s.failed;
-                          });
-                        }
-                      }
-                    },
-              child: Text(s.save),
-            ),
-          ],
         ),
       ),
     );
@@ -300,6 +345,35 @@ class _LoansPageState extends State<LoansPage> {
       setState(() {
         rows = load();
       });
+    }
+  }
+
+  Future<void> editEmi(Map<String, dynamic> loan) async {
+    if (openingForm) return;
+    openingForm = true;
+    try {
+      final unpaid = await widget.db.query(
+        'SELECT * FROM installments WHERE loan=? AND paid IS NULL ORDER BY number',
+        [loan['id']],
+      );
+      if (!mounted || unpaid.isEmpty) return;
+      final saved = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _ScheduledEmiDialog(
+          db: widget.db,
+          loan: loan,
+          unpaid: unpaid,
+          money: widget.money,
+        ),
+      );
+      if (mounted && saved == true) {
+        setState(() {
+          rows = load();
+        });
+      }
+    } finally {
+      openingForm = false;
     }
   }
 
@@ -472,6 +546,12 @@ class _LoansPageState extends State<LoansPage> {
                       onPressed: () => form(l),
                       child: Text(s.payEmi),
                     ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: () => editEmi(l),
+                      icon: const Icon(Icons.edit_outlined),
+                      label: Text(s.editScheduledEmi),
+                    ),
                   ],
                   FutureBuilder(
                     future: widget.db.rows(
@@ -480,20 +560,56 @@ class _LoansPageState extends State<LoansPage> {
                     builder: (ctx, ss) => Column(
                       children: [
                         for (final p in ss.data ?? [])
-                          ListTile(
-                            leading: Icon(
-                              p['paid'] == null ? Icons.schedule : Icons.check,
-                            ),
-                            title: Text(
-                              MaterialLocalizations.of(ctx).formatMediumDate(
-                                DateTime.fromMillisecondsSinceEpoch(p['due']),
+                          Semantics(
+                            container: true,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 4,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      Icon(
+                                        p['paid'] == null
+                                            ? Icons.schedule
+                                            : Icons.check,
+                                        size: 20,
+                                      ),
+                                      Text(
+                                        p['paid'] == null
+                                            ? s.pending
+                                            : s.installmentPaid,
+                                      ),
+                                      Text(
+                                        MaterialLocalizations.of(
+                                          ctx,
+                                        ).formatMediumDate(
+                                          DateTime.fromMillisecondsSinceEpoch(
+                                            p['due'],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  MoneyText(
+                                    widget.money(
+                                      p['principal'] + p['interest'],
+                                    ),
+                                    style: Theme.of(ctx).textTheme.titleMedium,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${s.principal} ${widget.money(p['principal'])} · ${s.interest} ${widget.money(p['interest'])}',
+                                    style: Theme.of(ctx).textTheme.bodySmall,
+                                  ),
+                                  const Divider(),
+                                ],
                               ),
-                            ),
-                            subtitle: Text(
-                              '${s.principal} ${widget.money(p['principal'])} · ${s.interest} ${widget.money(p['interest'])}',
-                            ),
-                            trailing: MoneyText(
-                              widget.money(p['principal'] + p['interest']),
                             ),
                           ),
                       ],
@@ -507,4 +623,171 @@ class _LoansPageState extends State<LoansPage> {
       },
     ),
   );
+}
+
+class _ScheduledEmiDialog extends StatefulWidget {
+  const _ScheduledEmiDialog({
+    required this.db,
+    required this.loan,
+    required this.unpaid,
+    required this.money,
+  });
+  final Ledger db;
+  final Map<String, dynamic> loan;
+  final List<Map<String, dynamic>> unpaid;
+  final String Function(int) money;
+  @override
+  State<_ScheduledEmiDialog> createState() => _ScheduledEmiDialogState();
+}
+
+class _ScheduledEmiDialogState extends State<_ScheduledEmiDialog> {
+  late final TextEditingController amount;
+  bool busy = false;
+  String? error;
+  int get remaining =>
+      widget.unpaid.fold<int>(0, (sum, row) => sum + (row['principal'] as int));
+  List<Installment>? get preview {
+    try {
+      return schedule(
+        remaining,
+        widget.loan['rate'] as int,
+        widget.unpaid.length,
+        customEmi: parsePaise(amount.text),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final value =
+        (widget.unpaid.first['principal'] as int) +
+        (widget.unpaid.first['interest'] as int);
+    amount = TextEditingController(
+      text: '${value ~/ 100}.${(value % 100).toString().padLeft(2, '0')}',
+    );
+  }
+
+  @override
+  void dispose() {
+    amount.dispose();
+    super.dispose();
+  }
+
+  Future<void> save() async {
+    if (busy || preview == null) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await widget.db.updateScheduledEmi(
+        widget.loan['id'] as int,
+        parsePaise(amount.text),
+        expectedNextNumber: widget.unpaid.first['number'] as int,
+        expectedRemaining: remaining,
+        expectedNextAmount:
+            (widget.unpaid.first['principal'] as int) +
+            (widget.unpaid.first['interest'] as int),
+      );
+      if (mounted) Navigator.pop(context, true);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          error = AppLocalizations.of(context).scheduleChangedError;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppLocalizations.of(context), plan = preview;
+    return PopScope(
+      canPop: !busy,
+      child: AlertDialog(
+        title: Text(s.editScheduledEmi),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.emiEditHelp),
+                const SizedBox(height: 16),
+                TextField(
+                  key: const ValueKey('scheduled-emi-input'),
+                  controller: amount,
+                  enabled: !busy,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: s.monthlyEmi,
+                    prefixText: '₹ ',
+                    errorText: plan == null ? s.loanCustomValidation : null,
+                    errorMaxLines: 4,
+                  ),
+                  onChanged: (_) => setState(() => error = null),
+                ),
+                const SizedBox(height: 16),
+                FinancialMetric(
+                  label: s.remaining,
+                  value: widget.money(remaining),
+                ),
+                if (plan != null) ...[
+                  Text('${s.futureInstallments}: ${plan.length}'),
+                  FinancialMetric(
+                    label: s.totalInterest,
+                    value: widget.money(
+                      plan.fold<int>(0, (sum, i) => sum + i.interest),
+                    ),
+                  ),
+                  FinancialMetric(
+                    label: s.remainingPayable,
+                    value: widget.money(
+                      plan.fold<int>(
+                        0,
+                        (sum, i) => sum + i.principal + i.interest,
+                      ),
+                    ),
+                  ),
+                  FinancialMetric(
+                    label: s.finalInstallment,
+                    value: widget.money(
+                      plan.last.principal + plan.last.interest,
+                    ),
+                  ),
+                ],
+                if (error != null)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: busy ? null : () => Navigator.pop(context, false),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            onPressed: busy || plan == null ? null : save,
+            child: Text(s.save),
+          ),
+        ],
+      ),
+    );
+  }
 }

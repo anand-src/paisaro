@@ -164,6 +164,8 @@ List<String> _exportRow(Map<String, dynamic> row) {
     'income' => 'Income',
     'expense' => 'Expense',
     'transfer' => 'Transfer',
+    'adjustment_up' => 'Balance correction (increase)',
+    'adjustment_down' => 'Balance correction (decrease)',
     'loan' => 'Loan disbursement',
     'emi' => 'EMI principal',
     'lend' => 'Money lent',
@@ -290,28 +292,30 @@ Future<CsvPlan> planCsv(Ledger db, CsvTable table, CsvColumnMap map) async {
   }
 
   final days = parsed.map((r) => DateTime(r.$2.year, r.$2.month, r.$2.day));
-  final existing = <String>{};
+  // Match each existing transaction at most once. Identical rows in a file
+  // can be separate real transactions and must not collapse into one.
+  final existing = <_DuplicateKey, int>{};
   if (days.isNotEmpty) {
     final first = days.reduce((a, b) => a.isBefore(b) ? a : b);
     final last = days.reduce((a, b) => a.isAfter(b) ? a : b);
     final rows = await db.query(
-      "SELECT stamp,kind,amount,source,destination,note FROM events WHERE stamp>=? AND stamp<?",
+      "SELECT stamp,kind,amount,source,destination,category,note FROM events WHERE stamp>=? AND stamp<?",
       [
         first.millisecondsSinceEpoch,
         DateTime(last.year, last.month, last.day + 1).millisecondsSinceEpoch,
       ],
     );
     for (final row in rows) {
-      existing.add(
-        _duplicateKey(
-          DateTime.fromMillisecondsSinceEpoch(row['stamp'] as int),
-          row['kind'] as String,
-          row['amount'] as int,
-          row['source'] as int,
-          row['destination'] as int?,
-          row['note'] as String,
-        ),
+      final key = _duplicateKey(
+        DateTime.fromMillisecondsSinceEpoch(row['stamp'] as int),
+        row['kind'] as String,
+        row['amount'] as int,
+        row['source'] as int,
+        row['destination'] as int?,
+        row['category'] as int?,
+        row['note'] as String,
       );
+      existing.update(key, (count) => count + 1, ifAbsent: () => 1);
     }
   }
 
@@ -358,13 +362,15 @@ Future<CsvPlan> planCsv(Ledger db, CsvTable table, CsvColumnMap map) async {
       amount,
       accountRow['id'] as int,
       destination,
+      category,
       note,
     );
-    if (existing.contains(key)) {
+    final matches = existing[key] ?? 0;
+    if (matches > 0) {
+      existing[key] = matches - 1;
       duplicates++;
       continue;
     }
-    existing.add(key);
     valid.add(
       CsvRecord(
         row: number,
@@ -406,15 +412,41 @@ Future<int> applyCsv(Ledger db, List<CsvRecord> records) async {
   return records.length;
 }
 
-String _duplicateKey(
+typedef _DuplicateKey = (
+  int,
+  int,
+  int,
+  int,
+  int,
+  String,
+  int,
+  int,
+  int?,
+  int?,
+  String,
+);
+
+_DuplicateKey _duplicateKey(
   DateTime date,
   String kind,
   int amount,
   int source,
   int? destination,
+  int? category,
   String note,
-) =>
-    '${date.year}-${date.month}-${date.day}|$kind|$amount|$source|${destination ?? ''}|${note.trim().toLowerCase()}';
+) => (
+  date.year,
+  date.month,
+  date.day,
+  date.hour,
+  date.minute,
+  kind,
+  amount,
+  source,
+  destination,
+  category,
+  note.trim().toLowerCase(),
+);
 
 (int, bool)? _parseAmount(String input) {
   var text = input

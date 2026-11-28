@@ -30,7 +30,13 @@ Future<Uint8List?> _pickBytes(AppLocalizations s) async {
 class BackupPage extends StatefulWidget {
   final Ledger db;
   final Future<void> Function() onChanged;
-  const BackupPage({super.key, required this.db, required this.onChanged});
+  final Future<Uint8List?> Function()? pickBackup;
+  const BackupPage({
+    super.key,
+    required this.db,
+    required this.onChanged,
+    this.pickBackup,
+  });
   @override
   State<BackupPage> createState() => _BackupPageState();
 }
@@ -69,6 +75,23 @@ class _BackupPageState extends State<BackupPage> {
   }
 
   Future<void> _export() async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await _exportOnce();
+    } on BackupException catch (e) {
+      if (mounted) setState(() => error = _backupError(e));
+    } catch (_) {
+      if (mounted) setState(() => error = s.backupFailed);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _exportOnce() async {
     final password = TextEditingController();
     final confirm = TextEditingController();
     var protect = false;
@@ -143,30 +166,18 @@ class _BackupPageState extends State<BackupPage> {
       error = null;
     });
     try {
-      final data = await snapshot(widget.db);
-      final bytes = await encodeBackup(data, password: backupPassword);
       final now = DateTime.now();
-      final uri = await FilePicker.saveFile(
-        dialogTitle: s.saveBackup,
-        fileName: 'paisaro-${_fileStamp(now)}.paisaro',
-        bytes: bytes,
-        mimeType: 'application/octet-stream',
+      final count = await exportVerifiedBackup(
+        widget.db,
+        password: backupPassword,
+        created: now,
+        save: (bytes) => saveBackupDocument(
+          dialogTitle: s.saveBackup,
+          fileName: 'paisaro-${_fileStamp(now)}.paisaro',
+          bytes: bytes,
+        ),
       );
-      if (uri == null) return;
-      await verifyBackupWrite(uri, bytes);
-      final count = (data['tables'] as Map).values.fold<int>(
-        0,
-        (sum, table) => sum + (table as List).length,
-      );
-      await widget.db.setting(
-        'last_backup',
-        now.millisecondsSinceEpoch.toString(),
-      );
-      await widget.db.setting('last_backup_records', count.toString());
-      await widget.db.setting(
-        'backup_anchor',
-        now.millisecondsSinceEpoch.toString(),
-      );
+      if (count == null) return;
       if (!mounted) return;
       setState(() {
         last = now;
@@ -184,17 +195,19 @@ class _BackupPageState extends State<BackupPage> {
   }
 
   Future<void> _restore({bool recovery = false}) async {
+    if (busy) return;
     setState(() {
       busy = true;
       error = null;
     });
     Map<String, dynamic>? data;
     BackupPreview? preview;
+    var applied = false;
     try {
       if (recovery) {
         data = await readProtectedRecovery();
       } else {
-        final bytes = await _pickBytes(s);
+        final bytes = await (widget.pickBackup?.call() ?? _pickBytes(s));
         if (bytes == null || !mounted) return;
         try {
           data = await decodeBackup(bytes);
@@ -218,7 +231,8 @@ class _BackupPageState extends State<BackupPage> {
       } catch (_) {
         throw const BackupException('recovery');
       }
-      await restoreSnapshot(widget.db, data);
+      await restoreVerifiedBackup(widget.db, data);
+      applied = true;
       await widget.onChanged();
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -227,7 +241,11 @@ class _BackupPageState extends State<BackupPage> {
     } on BackupException catch (e) {
       if (mounted) setState(() => error = _backupError(e));
     } catch (_) {
-      if (mounted) setState(() => error = s.backupRestoreSafe);
+      if (mounted) {
+        setState(
+          () => error = applied ? s.restoreRefreshFailed : s.backupRestoreSafe,
+        );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -332,6 +350,7 @@ class _BackupPageState extends State<BackupPage> {
     'access' => s.backupAccessError,
     'recovery' => s.backupRecoveryError,
     'currency' => s.currencyUnsupported,
+    'write' => s.backupWriteError,
     _ => s.invalidBackup,
   };
 

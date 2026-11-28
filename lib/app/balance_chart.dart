@@ -12,9 +12,11 @@ class BalanceHistoryChart extends StatefulWidget {
     super.key,
     required this.points,
     required this.hidden,
+    this.compact = false,
   });
   final List<BalancePoint> points;
   final bool hidden;
+  final bool compact;
   @override
   State<BalanceHistoryChart> createState() => _BalanceHistoryChartState();
 }
@@ -77,16 +79,17 @@ class _BalanceHistoryChartState extends State<BalanceHistoryChart> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            selected == null
-                ? '${s.balanceHistory} · ${s.thisMonth}'
-                : '${MaterialLocalizations.of(context).formatShortDate(point.date)} · ${widget.hidden ? '••••' : rupees(point.paise)}',
-            style: TextStyle(fontSize: 11, color: ink),
-            maxLines: 2,
-          ),
-          const SizedBox(height: 8),
+          if (!widget.compact)
+            Text(
+              selected == null
+                  ? '${s.balanceHistory} · ${s.thisMonth}'
+                  : '${MaterialLocalizations.of(context).formatShortDate(point.date)} · ${widget.hidden ? '••••' : rupees(point.paise)}',
+              style: TextStyle(fontSize: 11, color: ink),
+              maxLines: 2,
+            ),
+          if (!widget.compact) const SizedBox(height: 8),
           SizedBox(
-            height: 54,
+            height: widget.compact ? 28 : 54,
             child: widget.hidden
                 ? const SizedBox.expand()
                 : LayoutBuilder(
@@ -106,7 +109,10 @@ class _BalanceHistoryChartState extends State<BalanceHistoryChart> {
                             alignment: Alignment.centerLeft,
                             widthFactor: value,
                             child: CustomPaint(
-                              size: Size(box.maxWidth, 54),
+                              size: Size(
+                                box.maxWidth,
+                                widget.compact ? 28 : 54,
+                              ),
                               painter: _BalancePainter(
                                 widget.points,
                                 ink,

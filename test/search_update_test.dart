@@ -61,6 +61,20 @@ SearchDiscoveryPage page(
 );
 
 void main() {
+  testWidgets('search keeps the overview without the export action', (
+    tester,
+  ) async {
+    final db = Ledger(NativeDatabase.memory());
+    addTearDown(db.close);
+    await seed(db);
+    await tester.pumpWidget(host(page(db)));
+    await tester.pumpAndSettle();
+    expect(find.text('Export CSV'), findsNothing);
+    expect(find.text('Overview'), findsOneWidget);
+    expect(find.text('Income'), findsOneWidget);
+    expect(find.text('Expenses'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   test('full period totals and daily series exclude transfers/opening and preserve search predicates', () async {
     final db = Ledger(NativeDatabase.memory());
     addTearDown(db.close);
@@ -167,6 +181,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Overview'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('Actual income or expense by date')),
+        findsNothing,
+      );
       expect(find.byType(TransactionRow), findsNWidgets(3));
       expect(find.text('Total balance'), findsNothing);
       expect(find.text('₹169.00'), findsOneWidget);

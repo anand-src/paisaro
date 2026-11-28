@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
@@ -8,6 +11,7 @@ import '../core/database.dart';
 import '../core/lock_crypto.dart';
 import '../l10n/app_localizations.dart';
 import 'alerts.dart';
+import 'app_version.dart';
 import 'data_tools.dart';
 import 'design.dart';
 import 'glass_icon.dart';
@@ -15,8 +19,6 @@ import 'groups.dart';
 import 'lock.dart';
 import 'prefs.dart';
 import 'profile.dart';
-
-const appVersion = '1.0.0+1';
 
 class SettingsPage extends ConsumerStatefulWidget {
   final Ledger db;
@@ -43,11 +45,51 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   late bool _hidden = widget.hidden;
   late List<Map<String, dynamic>> _accounts = widget.accounts;
   bool _opaqueNavigation = false;
+  String _profileName = '';
+  Uint8List? _profilePhoto;
 
   @override
   void initState() {
     super.initState();
     _loadNavigation();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    try {
+      final rows = await widget.db.query(
+        'SELECT key,value FROM settings WHERE key IN (?,?)',
+        ['profile_name', 'profile_photo'],
+      );
+      final values = {for (final row in rows) row['key']: row['value']};
+      Uint8List? photo;
+      final encoded = values['profile_photo'] as String?;
+      if (encoded != null && encoded.isNotEmpty) {
+        try {
+          photo = base64Decode(encoded);
+        } on FormatException {
+          // A damaged thumbnail must not prevent access to Settings.
+        }
+      }
+      if (mounted) {
+        setState(() {
+          _profileName = (values['profile_name'] as String? ?? '').trim();
+          _profilePhoto = photo;
+        });
+      }
+    } catch (_) {
+      // Keep the localized profile entry available if preferences cannot load.
+    }
+  }
+
+  Future<void> _openProfile() async {
+    final changed = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => ProfilePage(db: widget.db)),
+    );
+    if (!mounted || changed != true) return;
+    await _loadProfile();
+    await widget.onChanged();
   }
 
   Future<void> _loadNavigation() async {
@@ -220,13 +262,27 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         children: [
           _group(s.localProfile, [
             ListTile(
-              leading: const Icon(Icons.person_outline),
-              title: Text(s.localProfile),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => ProfilePage(db: widget.db)),
+              leading: CircleAvatar(
+                child: _profilePhoto == null
+                    ? const Icon(Icons.person_outline)
+                    : ClipOval(
+                        child: Image.memory(
+                          _profilePhoto!,
+                          width: 40,
+                          height: 40,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) =>
+                              const Icon(Icons.person_outline),
+                        ),
+                      ),
               ),
+              title: Text(
+                _profileName.isEmpty ? s.localProfile : _profileName,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _openProfile,
             ),
           ]),
           _group(s.appearanceAndLanguage, [

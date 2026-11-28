@@ -2,7 +2,20 @@
 
 **Your Money. Your Control.**
 
-## Latest: experience upgrade — 2026-11-27
+## Current local release audit — 2026-11-27
+
+Candidate **1.0.1+2**, schema **11**: analysis clean and **278/278 tests pass**.
+Unlock callback/challenge safety, verified backup export, future-EMI editing,
+large-text loan history and legacy-currency protection were hardened locally.
+APK/AAB compile and pass archive/alignment checks, but are **debug-signed diagnostic
+builds**, not Play-upload candidates. Closed-testing verdict: **BLOCKED** pending
+authorized upload signing and native acceptance checks (the QA emulator crashes
+before app installation). No audit changes were pushed or uploaded.
+
+See [`docs/RELEASE_CLOSED_TESTING_REPORT.md`](docs/RELEASE_CLOSED_TESTING_REPORT.md)
+for commands, evidence boundaries, artifacts and outstanding release gates.
+
+## Historical: experience upgrade — 2026-11-27
 
 Persistent first-run welcome, animated all-account carousel, real daily balance
 charts, scoped history, filtered Search net/count/sorting/amount ranges/CSV and
@@ -48,7 +61,7 @@ This update is tested on the emulator, not yet installed on the physical phone.
 
 ## Accounts/Home update
 
-The latest update adds separate Home income/expense cards, active-account totals,
+The latest update combines Home balance/income/expense, adds a daily transaction feed, active-account totals,
 Savings accounts, holder/last-four metadata, primary/accent colors, and
 Home/Accounts/Reports/Search glass navigation. Advanced modules remain in More
 from Home. The additive database migration is **v10 → v11**; retain backups and
@@ -98,13 +111,13 @@ rupee grouping. English and Hindi are both complete, including every new screen.
 
 ### Dashboard and navigation
 
-- Branded onboarding with language and appearance choice, plus offline/privacy
-  guidance before the first account.
+- One-screen local profile setup: required name and optional photo; explore Home
+  without creating an account. Language and appearance remain in Settings.
 - Home header with settings shortcut and a notification bell showing an unread
   badge.
 - Four quick actions: budgets, lending, EMI calculator and labels.
-- Combined balance, current-month income/expense, and a donut spending overview
-  whose slices open the matching filtered history.
+- One combined balance/current-month income/expense card, followed by shortcuts
+  and a paginated daily transaction feed with Today, Yesterday and older history.
 - Account cards in a paged carousel with page indicators.
 - Floating Home/Accounts/Reports/Search navigation and central Add, clipped
   20-sigma blur, opaque preference, reduced-motion/high-contrast fallback.
@@ -155,15 +168,15 @@ rupee grouping. English and Hindi are both complete, including every new screen.
 - App lock with a 4–6 digit PIN hashed with salted PBKDF2 in secure storage,
   optional biometric unlock through `local_auth`, and an inactivity timeout.
   The UI clearly states that app lock does **not** encrypt the database.
-- Lock recovery: if a stored lock has neither a PIN nor biometrics, it disables
-  itself instead of trapping the user.
+- Lock storage/credential failures fail closed and offer Retry; the app does not
+  silently disable a configured lock. App lock is not database encryption.
 - Erase all data with a typed confirmation, notification cancellation, and
   reseeding of default categories.
 - Offline privacy policy, terms, about, version and licenses.
 
 ## Database
 
-Schema version **10**; no new migration was added for this work.
+Schema version **11**; this release audit adds no schema migration.
 
 | Version | Adds |
 |---|---|
@@ -177,6 +190,7 @@ Schema version **10**; no new migration was added for this work.
 | 8 | lending/IOUs and repayments |
 | 9 | loans and installments |
 | 10 | local alerts |
+| 11 | account identity, currency and accent metadata |
 
 A fresh database seeds 20 default categories (13 expense, 7 income) and a fresh
 start after “Erase all data” reseeds them too. Balances always derive from

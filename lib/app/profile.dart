@@ -13,8 +13,15 @@ import 'design.dart';
 /// Profile is a local preference, included in financial backups. No account,
 /// remote avatar URL, email verification or storage permission is required.
 class ProfilePage extends StatefulWidget {
-  const ProfilePage({super.key, required this.db});
+  const ProfilePage({
+    super.key,
+    required this.db,
+    this.onContinue,
+    this.pickPhoto,
+  });
   final Ledger db;
+  final Future<void> Function()? onContinue;
+  final Future<Uint8List?> Function()? pickPhoto;
   @override
   State<ProfilePage> createState() => _ProfilePageState();
 }
@@ -30,7 +37,11 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   void initState() {
     super.initState();
-    _load();
+    if (widget.onContinue == null) {
+      _load();
+    } else {
+      loading = false;
+    }
   }
 
   Future<void> _load() async {
@@ -72,9 +83,18 @@ class _ProfilePageState extends State<ProfilePage> {
       error = null;
     });
     try {
-      final files = await FilePicker.pickFiles(dialogTitle: s.profilePhoto);
-      if (files.isEmpty) return;
-      final bytes = await readBackupDocument(files.first.uri);
+      final Uint8List? bytes;
+      if (widget.pickPhoto != null) {
+        bytes = await widget.pickPhoto!();
+      } else {
+        final files = await FilePicker.pickFiles(
+          dialogTitle: s.profilePhoto,
+          type: FileType.image,
+        );
+        if (files.isEmpty) return;
+        bytes = await readBackupDocument(files.first.uri);
+      }
+      if (bytes == null) return;
       // Decode only small local images, then store a bounded PNG thumbnail so
       // a multi-megapixel photo cannot make every backup expensive.
       if (bytes.length > 8 * 1024 * 1024) throw const FormatException();
@@ -127,8 +147,25 @@ class _ProfilePageState extends State<ProfilePage> {
           'profile_photo',
           photo == null ? '' : base64Encode(photo!),
         );
+        if (widget.onContinue != null) {
+          // Only a genuinely empty new ledger receives starter accounts.
+          // Existing users and restored accounts are never rewritten.
+          final existing = await widget.db.rows(
+            'SELECT id FROM accounts LIMIT 1',
+          );
+          if (existing.isEmpty) {
+            await widget.db.account('Bank', 0, kind: 'Bank', preferred: true);
+            await widget.db.account('Cash', 0, kind: 'Cash');
+          }
+          await widget.db.setting('welcome_completed', 'true');
+        }
       });
-      if (mounted) Navigator.pop(context, true);
+      if (!mounted) return;
+      if (widget.onContinue != null) {
+        await widget.onContinue!();
+      } else {
+        Navigator.pop(context, true);
+      }
     } catch (_) {
       if (mounted) setState(() => error = s.failed);
     } finally {
@@ -138,7 +175,12 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(s.localProfile)),
+    appBar: AppBar(
+      automaticallyImplyLeading: widget.onContinue == null,
+      title: Text(
+        widget.onContinue == null ? s.localProfile : s.welcomeToPaisaro,
+      ),
+    ),
     body: loading
         ? const Center(child: CircularProgressIndicator())
         : Form(
@@ -184,24 +226,35 @@ class _ProfilePageState extends State<ProfilePage> {
                   enabled: !busy,
                   maxLength: 80,
                   textCapitalization: TextCapitalization.words,
+                  textInputAction: widget.onContinue == null
+                      ? TextInputAction.next
+                      : TextInputAction.done,
+                  onChanged: (_) => setState(() {}),
+                  onFieldSubmitted: (_) {
+                    if (widget.onContinue != null &&
+                        name.text.trim().isNotEmpty) {
+                      _save();
+                    }
+                  },
                   decoration: InputDecoration(labelText: s.displayName),
                   validator: (value) =>
                       (value?.trim().isEmpty ?? true) ? s.failed : null,
                 ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: email,
-                  enabled: !busy,
-                  maxLength: 254,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: InputDecoration(labelText: s.emailOptional),
-                  validator: (value) =>
-                      value!.trim().isEmpty ||
-                          RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
-                              .hasMatch(value.trim())
-                      ? null
-                      : s.profileEmailError,
-                ),
+                if (widget.onContinue == null) const SizedBox(height: 16),
+                if (widget.onContinue == null)
+                  TextFormField(
+                    controller: email,
+                    enabled: !busy,
+                    maxLength: 254,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: InputDecoration(labelText: s.emailOptional),
+                    validator: (value) =>
+                        value!.trim().isEmpty ||
+                            RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+                                .hasMatch(value.trim())
+                        ? null
+                        : s.profileEmailError,
+                  ),
                 const SizedBox(height: 24),
                 Text(
                   s.profileLocalHelp,
@@ -219,8 +272,10 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                 const SizedBox(height: 24),
                 FilledButton(
-                  onPressed: busy ? null : _save,
-                  child: Text(s.save),
+                  onPressed: busy || name.text.trim().isEmpty ? null : _save,
+                  child: Text(
+                    widget.onContinue == null ? s.save : s.continueLabel,
+                  ),
                 ),
                 if (busy) const LinearProgressIndicator(),
                 const SizedBox(height: 32),

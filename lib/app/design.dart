@@ -680,12 +680,17 @@ class AsyncContentPlaceholder extends StatelessWidget {
         Positioned.fill(
           child: failed
               ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(s.failed),
-                      OutlinedButton(onPressed: onRetry, child: Text(s.retry)),
-                    ],
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(s.failed),
+                        OutlinedButton(
+                          onPressed: onRetry,
+                          child: Text(s.retry),
+                        ),
+                      ],
+                    ),
                   ),
                 )
               : Semantics(
@@ -1669,6 +1674,8 @@ class QuickAction extends StatelessWidget {
     return Semantics(
       button: true,
       label: label,
+      onTap: onTap,
+      excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(Brand.radiusMd),
@@ -1684,12 +1691,8 @@ class QuickAction extends StatelessWidget {
                 maxLines: 2,
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  height: 1.2,
-                  fontWeight: FontWeight.w600,
-                  color: c.muted,
-                ),
+                style: Theme.of(context).textTheme.labelMedium
+                    ?.copyWith(height: 1.2, color: c.muted),
               ),
             ],
           ),

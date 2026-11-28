@@ -331,6 +331,77 @@ class Ledger extends _$Ledger {
       [date.millisecondsSinceEpoch, pe, ie, loan, number],
     );
   });
+
+  /// Changes only projected unpaid installments. The original loan terms,
+  /// paid history and every cash-account entry stay untouched.
+  Future<void> updateScheduledEmi(
+    int loan,
+    int amount, {
+    required int expectedNextNumber,
+    required int expectedRemaining,
+    required int expectedNextAmount,
+  }) => transaction(() async {
+    final terms = (await query('SELECT * FROM loans WHERE id=?', [
+      loan,
+    ])).single;
+    final unpaid = await query(
+      'SELECT * FROM installments WHERE loan=? AND paid IS NULL ORDER BY number',
+      [loan],
+    );
+    if (unpaid.isEmpty || unpaid.first['number'] != expectedNextNumber) {
+      throw const FormatException();
+    }
+    if ((unpaid.first['principal'] as int) +
+            (unpaid.first['interest'] as int) !=
+        expectedNextAmount) {
+      throw const FormatException();
+    }
+    final remaining = unpaid.fold<int>(
+      0,
+      (sum, row) => sum + (row['principal'] as int),
+    );
+    if (remaining != expectedRemaining) throw const FormatException();
+    final laterPaid = await query(
+      'SELECT number FROM installments WHERE loan=? AND paid IS NOT NULL AND number>=?',
+      [loan, expectedNextNumber],
+    );
+    if (laterPaid.isNotEmpty) throw const FormatException();
+    final plan = schedule(
+      remaining,
+      terms['rate'] as int,
+      unpaid.length,
+      customEmi: amount,
+    );
+    final first = DateTime.fromMillisecondsSinceEpoch(
+      unpaid.first['due'] as int,
+    );
+    await customStatement(
+      'DELETE FROM installments WHERE loan=? AND paid IS NULL',
+      [loan],
+    );
+    for (var index = 0; index < plan.length; index++) {
+      final last = DateTime(first.year, first.month + index + 1, 0);
+      final due = index == 0
+          ? first
+          : DateTime(
+              last.year,
+              last.month,
+              (terms['due_day'] as int).clamp(1, last.day),
+            );
+      await customStatement(
+        'INSERT INTO installments(loan,number,due,principal,interest) VALUES(?,?,?,?,?)',
+        [
+          loan,
+          expectedNextNumber + index,
+          due.millisecondsSinceEpoch,
+          plan[index].principal,
+          plan[index].interest,
+        ],
+      );
+    }
+    await setting('loan_custom_emi/$loan', '$amount');
+    await setting('loan_emi_revised/$loan', '1');
+  });
   Future<void> addLending() async {
     await customStatement(
       "CREATE TABLE ious(id INTEGER PRIMARY KEY REFERENCES events(id),person TEXT NOT NULL,due INTEGER)",
@@ -639,10 +710,16 @@ class Ledger extends _$Ledger {
     String? lastFour,
     String? currency,
     int? accent,
+    int? correctedBalance,
   }) => transaction(() async {
     final current = (await query('SELECT * FROM accounts WHERE id=?', [
       id,
     ])).single;
+    if (current['currency'] != 'INR') {
+      throw const FormatException(
+        'Unsupported legacy currency: no conversion was made.',
+      );
+    }
     validateAccountIdentity(
       holder ?? current['holder'] as String,
       lastFour ?? current['last_four'] as String,
@@ -686,6 +763,36 @@ class Ledger extends _$Ledger {
         id,
       ],
     );
+    if (correctedBalance != null) {
+      if (correctedBalance < 0 ||
+          current['bank_id'] != null ||
+          current['kind'] == 'Credit' ||
+          archived) {
+        throw const FormatException();
+      }
+      final balance = (await customSelect(
+        'SELECT COALESCE(SUM(delta),0) AS balance FROM entries WHERE account=?',
+        variables: [Variable(id)],
+      ).getSingle()).read<int>('balance');
+      final delta = correctedBalance - balance;
+      if (delta != 0) {
+        final event = await customInsert(
+          'INSERT INTO events(kind,amount,source,note,stamp) VALUES(?,?,?,?,?)',
+          variables: [
+            Variable(delta > 0 ? 'adjustment_up' : 'adjustment_down'),
+            Variable(delta.abs()),
+            Variable(id),
+            Variable(''),
+            Variable(DateTime.now().millisecondsSinceEpoch),
+          ],
+        );
+        await customStatement('INSERT INTO entries VALUES (?,?,?)', [
+          event,
+          id,
+          delta,
+        ]);
+      }
+    }
     await chooseFallback();
   });
   Future<void> deleteAccount(int id) => transaction(() async {
@@ -793,6 +900,7 @@ class Ledger extends _$Ledger {
     DateTime? start,
     DateTime? end,
     int limit = 30,
+    int offset = 0,
   }) async {
     final (where, values) = _historyWhere(
       query: query,
@@ -804,8 +912,9 @@ class Ledger extends _$Ledger {
       end: end,
     );
     values.add(Variable(limit));
+    values.add(Variable(offset));
     final result = await customSelect(
-      "SELECT e.*,a.name account,a.icon account_icon,d.name target,c.name title,c.icon category_icon,c.color category_color,(SELECT group_concat(name, ' · ') FROM (SELECT t.name FROM event_labels x JOIN labels t ON t.id=x.label WHERE x.event=e.id ORDER BY t.name)) label_names,EXISTS(SELECT 1 FROM installments ins WHERE ins.interest_event=e.id) linked_interest FROM events e JOIN accounts a ON a.id=e.source LEFT JOIN accounts d ON d.id=e.destination LEFT JOIN categories c ON c.id=e.category WHERE $where ORDER BY e.stamp DESC,e.id DESC LIMIT ?",
+      "SELECT e.*,a.name account,a.icon account_icon,d.name target,c.name title,c.icon category_icon,c.color category_color,(SELECT group_concat(name, ' · ') FROM (SELECT t.name FROM event_labels x JOIN labels t ON t.id=x.label WHERE x.event=e.id ORDER BY t.name)) label_names,EXISTS(SELECT 1 FROM installments ins WHERE ins.interest_event=e.id) linked_interest FROM events e JOIN accounts a ON a.id=e.source LEFT JOIN accounts d ON d.id=e.destination LEFT JOIN categories c ON c.id=e.category WHERE $where ORDER BY e.stamp DESC,e.id DESC LIMIT ? OFFSET ?",
       variables: values,
     ).get();
     return result.map((row) => row.data).toList();
@@ -864,6 +973,16 @@ class Ledger extends _$Ledger {
     sql,
     variables: [for (final value in args) Variable<Object>(value)],
   ).get()).map((r) => r.data).toList();
+
+  /// Display defaults only. Existing persisted colours are never rewritten.
+  static int defaultAccountColor(String kind) => switch (kind) {
+    'Bank' || 'Savings' || 'Debit' => 1,
+    'Credit' => 2,
+    'Wallet' => 3,
+    'UPI' => 4,
+    _ => 0,
+  };
+
   Future<void> account(
     String name,
     int opening, {
@@ -876,7 +995,7 @@ class Ledger extends _$Ledger {
     String lastFour = '',
     String currency = 'INR',
     int? icon,
-    int color = 0,
+    int? color,
     int accent = 0,
     bool included = true,
     bool preferred = false,
@@ -920,7 +1039,7 @@ class Ledger extends _$Ledger {
               'Savings' => 3,
               _ => 0,
             },
-        color,
+        color ?? defaultAccountColor(kind),
         accent,
         holder.trim(),
         lastFour,

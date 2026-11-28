@@ -32,6 +32,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Accounts'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('account-page-1')));
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('+₹7.00'),
         150,

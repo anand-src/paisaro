@@ -10,6 +10,50 @@ class AppLocalizationsHi extends AppLocalizations {
   AppLocalizationsHi([String locale = 'hi']) : super(locale);
 
   @override
+  String get greetingMorning => 'सुप्रभात';
+
+  @override
+  String get greetingAfternoon => 'नमस्कार';
+
+  @override
+  String get greetingEvening => 'शुभ संध्या';
+
+  @override
+  String get legacyCurrencyAccountError =>
+      'इस खाते में पुरानी, असमर्थित मुद्रा है। इस INR संस्करण में इसे बदलना बंद है; इसकी मुद्रा और राशि नहीं बदली गई है।';
+
+  @override
+  String get installmentPaid => 'भुगतान हो गया';
+
+  @override
+  String get editScheduledEmi => 'निर्धारित EMI बदलें';
+
+  @override
+  String get scheduledInstallment => 'निर्धारित किस्त';
+
+  @override
+  String get fullInstallmentHelp =>
+      'यह पूरी निर्धारित किस्त दर्ज करता है। आगे की किस्तें बदलने के लिए निर्धारित EMI बदलें चुनें। इस प्रक्रिया में आंशिक भुगतान उपलब्ध नहीं है।';
+
+  @override
+  String get emiEditHelp =>
+      'केवल आगे की बकाया किस्तें बदलें। पिछला भुगतान, मूल ऋण, ब्याज दर और खाते की शेष राशि नहीं बदलती। आगे का ब्याज मौजूदा मासिक विधि से फिर गणना होता है।';
+
+  @override
+  String get futureInstallments => 'आगे की किस्तें';
+
+  @override
+  String get remainingPayable => 'अनुमानित शेष भुगतान';
+
+  @override
+  String get scheduleChangedError =>
+      'ऋण बदल गया हो सकता है। इसे बंद करके फिर खोलें और प्रयास करें। कोई भुगतान दर्ज नहीं हुआ।';
+
+  @override
+  String get backupWriteError =>
+      'बैकअप लिखना और सत्यापित करना संभव नहीं हुआ। पर्याप्त खाली जगह वाला स्थान चुनें और फिर प्रयास करें।';
+
+  @override
   String get fieldRequired => 'यह जानकारी आवश्यक है।';
 
   @override
@@ -422,6 +466,36 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get today => 'आज';
+
+  @override
+  String get allAccounts => 'सभी खाते';
+
+  @override
+  String accountCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count खाते',
+      one: '1 खाता',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String accountPageLabel(String name, int page, int count) {
+    return '$name, $count में से $page';
+  }
+
+  @override
+  String get noTransactionsToday => 'आज कोई लेन-देन नहीं';
+
+  @override
+  String get restoreRefreshFailed =>
+      'डेटा बहाल हो गया, लेकिन स्क्रीन रीफ़्रेश नहीं हो सकी। रिकॉर्ड देखने के लिए ऐप फिर से खोलें।';
+
+  @override
+  String get accountRequiredHelp =>
+      'पैसे कहाँ से आते हैं या कहाँ जाते हैं, यह दर्ज करने के लिए खाता जोड़ें। बिना खाते के भी ऐप देख सकते हैं।';
 
   @override
   String get yesterday => 'कल';
@@ -1327,7 +1401,17 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get accountLedgerLocked =>
-      'प्रकार, मूल खाता और प्रारंभिक शेष सुरक्षित हैं। शेष बदलने के लिए लेनदेन दर्ज करें।';
+      'खाते का प्रकार और जुड़ा बैंक नहीं बदला जा सकता।';
+
+  @override
+  String get correctBalance => 'वर्तमान शेष ठीक करें';
+
+  @override
+  String get correctBalanceHelp =>
+      'वर्तमान शेष रखने के लिए खाली छोड़ें। सुधार आय और खर्च से अलग दर्ज होगा।';
+
+  @override
+  String get balanceAdjustment => 'शेष सुधार';
 
   @override
   String get archiveAccount => 'खाता संग्रहित करें?';

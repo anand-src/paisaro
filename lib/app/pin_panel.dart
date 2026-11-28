@@ -12,6 +12,7 @@ class PinPanel extends StatelessWidget {
     required this.onDelete,
     required this.onUnlock,
     this.onBiometric,
+    this.onCancel,
     this.busy = false,
     this.error,
   });
@@ -19,6 +20,7 @@ class PinPanel extends StatelessWidget {
   final ValueChanged<String> onDigit;
   final VoidCallback onDelete, onUnlock;
   final VoidCallback? onBiometric;
+  final VoidCallback? onCancel;
   final bool busy;
   final String? error;
   @override
@@ -166,6 +168,8 @@ class PinPanel extends StatelessWidget {
                           : Text(s.unlock),
                     ),
                   ),
+                  if (onCancel != null)
+                    TextButton(onPressed: onCancel, child: Text(s.cancel)),
                 ],
               ),
             ),

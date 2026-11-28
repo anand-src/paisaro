@@ -28,6 +28,7 @@ class DelayedLedger extends Ledger {
     DateTime? start,
     DateTime? end,
     int limit = 30,
+    int offset = 0,
   }) {
     if (hold && (limit == 30 || limit == 10)) {
       scopes.add({
@@ -52,6 +53,7 @@ class DelayedLedger extends Ledger {
       start: start,
       end: end,
       limit: limit,
+      offset: offset,
     );
   }
 }

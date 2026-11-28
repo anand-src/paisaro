@@ -1,7 +1,7 @@
 enum LockPhase { loading, locked, authenticating, unlocked, unavailable }
 
-/// Monotonic, centralized lifecycle policy. Inactive system dialogs shield
-/// private content but only paused/hidden starts the background timeout.
+/// Monotonic lifecycle policy. When app lock is enabled, inactive system
+/// dialogs shield private content; only paused/hidden starts the timeout.
 class LockSession {
   LockSession({Duration Function()? elapsed}) {
     final watch = Stopwatch()..start();
@@ -13,7 +13,13 @@ class LockSession {
   Duration timeout = const Duration(minutes: 1);
   Duration? _backgroundAt;
   Duration? _pendingProof;
+  int _revision = 0;
+  int? _authenticationTicket;
+  bool _biometric = false;
+  int? get authenticationTicket => _authenticationTicket;
   void start() {
+    _revision++;
+    _authenticationTicket = null;
     phase = LockPhase.loading;
     foreground = true;
     _backgroundAt = null;
@@ -21,7 +27,7 @@ class LockSession {
   }
 
   bool get checking => phase == LockPhase.authenticating;
-  bool get protected => !foreground || phase != LockPhase.unlocked;
+  bool get protected => (enabled && !foreground) || phase != LockPhase.unlocked;
   void configure({
     required bool enabled,
     required Duration timeout,
@@ -46,6 +52,9 @@ class LockSession {
   void background() {
     foreground = false;
     _backgroundAt ??= _elapsed();
+    // PIN verification is not a native system dialog. A backgrounded PIN
+    // request must not authorize an action when its result arrives later.
+    if (checking && !_biometric) lock(force: true);
   }
 
   void resume() {
@@ -68,30 +77,46 @@ class LockSession {
     }
   }
 
-  void lock() {
+  void lock({bool force = false}) {
+    _revision++;
+    _authenticationTicket = null;
     _pendingProof = null;
-    if (enabled) phase = LockPhase.locked;
+    if (enabled || force) phase = LockPhase.locked;
   }
 
-  bool beginAuthentication() {
-    if (checking ||
+  bool beginAuthentication({bool biometric = false}) {
+    if (!foreground ||
+        checking ||
         phase == LockPhase.loading ||
         phase == LockPhase.unavailable) {
       return false;
     }
+    _authenticationTicket = ++_revision;
+    _biometric = biometric;
     phase = LockPhase.authenticating;
     return true;
   }
 
-  void finishAuthentication(bool success) {
+  bool finishAuthentication(bool success, {int? ticket}) {
+    if (!checking ||
+        _authenticationTicket == null ||
+        ticket != null && ticket != _authenticationTicket) {
+      return false;
+    }
+    _authenticationTicket = null;
+    _pendingProof = null;
     phase = success ? LockPhase.unlocked : LockPhase.locked;
     if (success) {
       _backgroundAt = null;
       _pendingProof = foreground ? null : _elapsed();
     }
+    return true;
   }
 
   void failClosed() {
+    _revision++;
+    _authenticationTicket = null;
+    _pendingProof = null;
     phase = LockPhase.unavailable;
   }
 }

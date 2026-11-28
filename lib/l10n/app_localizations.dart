@@ -98,6 +98,84 @@ abstract class AppLocalizations {
     Locale('hi'),
   ];
 
+  /// No description provided for @greetingMorning.
+  ///
+  /// In en, this message translates to:
+  /// **'Good morning'**
+  String get greetingMorning;
+
+  /// No description provided for @greetingAfternoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Good afternoon'**
+  String get greetingAfternoon;
+
+  /// No description provided for @greetingEvening.
+  ///
+  /// In en, this message translates to:
+  /// **'Good evening'**
+  String get greetingEvening;
+
+  /// No description provided for @legacyCurrencyAccountError.
+  ///
+  /// In en, this message translates to:
+  /// **'This account uses an unsupported legacy currency. Editing is disabled in this INR release; its currency and value have not been changed.'**
+  String get legacyCurrencyAccountError;
+
+  /// No description provided for @installmentPaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid'**
+  String get installmentPaid;
+
+  /// No description provided for @editScheduledEmi.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit scheduled EMI'**
+  String get editScheduledEmi;
+
+  /// No description provided for @scheduledInstallment.
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled installment'**
+  String get scheduledInstallment;
+
+  /// No description provided for @fullInstallmentHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'This records the full scheduled installment. To change future installments, use Edit scheduled EMI. Partial repayments are not supported in this flow.'**
+  String get fullInstallmentHelp;
+
+  /// No description provided for @emiEditHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Change future unpaid installments only. Paid history, original principal, interest rate and account balances stay unchanged. Future interest is recalculated using the existing monthly method.'**
+  String get emiEditHelp;
+
+  /// No description provided for @futureInstallments.
+  ///
+  /// In en, this message translates to:
+  /// **'Future installments'**
+  String get futureInstallments;
+
+  /// No description provided for @remainingPayable.
+  ///
+  /// In en, this message translates to:
+  /// **'Projected remaining payable'**
+  String get remainingPayable;
+
+  /// No description provided for @scheduleChangedError.
+  ///
+  /// In en, this message translates to:
+  /// **'The loan may have changed. Close and reopen this editor before trying again. No payment was posted.'**
+  String get scheduleChangedError;
+
+  /// No description provided for @backupWriteError.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to write and verify the backup. Choose a writable location with enough free space, then try again.'**
+  String get backupWriteError;
+
   /// No description provided for @fieldRequired.
   ///
   /// In en, this message translates to:
@@ -883,6 +961,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Today'**
   String get today;
+
+  /// No description provided for @allAccounts.
+  ///
+  /// In en, this message translates to:
+  /// **'All accounts'**
+  String get allAccounts;
+
+  /// No description provided for @accountCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 account} other{{count} accounts}}'**
+  String accountCount(int count);
+
+  /// No description provided for @accountPageLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, {page} of {count}'**
+  String accountPageLabel(String name, int page, int count);
+
+  /// No description provided for @noTransactionsToday.
+  ///
+  /// In en, this message translates to:
+  /// **'No transactions today'**
+  String get noTransactionsToday;
+
+  /// No description provided for @restoreRefreshFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Data was restored, but the screen could not refresh. Reopen the app to reload your records.'**
+  String get restoreRefreshFailed;
+
+  /// No description provided for @accountRequiredHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Add an account to record where money comes from or goes. You can explore the app without one.'**
+  String get accountRequiredHelp;
 
   /// No description provided for @yesterday.
   ///
@@ -2628,8 +2742,26 @@ abstract class AppLocalizations {
   /// No description provided for @accountLedgerLocked.
   ///
   /// In en, this message translates to:
-  /// **'Type, parent and opening balance are preserved. Record a transaction to change the balance.'**
+  /// **'Account type and linked bank cannot be changed.'**
   String get accountLedgerLocked;
+
+  /// No description provided for @correctBalance.
+  ///
+  /// In en, this message translates to:
+  /// **'Correct current balance'**
+  String get correctBalance;
+
+  /// No description provided for @correctBalanceHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave blank to keep the current balance. A correction is recorded separately from income and expenses.'**
+  String get correctBalanceHelp;
+
+  /// No description provided for @balanceAdjustment.
+  ///
+  /// In en, this message translates to:
+  /// **'Balance correction'**
+  String get balanceAdjustment;
 
   /// No description provided for @archiveAccount.
   ///

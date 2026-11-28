@@ -18,6 +18,22 @@ void main() {
     session.finishAuthentication(true);
   }
 
+  test('preview remains visible only when the app lock is disabled', () {
+    session.configure(enabled: false, timeout: Duration.zero);
+    session.inactive();
+    expect(session.protected, isFalse);
+    session.background();
+    expect(session.protected, isFalse);
+    session.resume();
+    session.configure(enabled: true, timeout: Duration.zero, initial: true);
+    unlock();
+    session.inactive();
+    expect(session.protected, isTrue);
+    session.background();
+    session.resume();
+    expect(session.phase, LockPhase.locked);
+  });
+
   test(
     'inactive dialogs shield content without starting a background timer',
     () {

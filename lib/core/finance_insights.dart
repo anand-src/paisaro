@@ -116,8 +116,24 @@ extension FinanceInsights on Ledger {
   Future<List<BalancePoint>> accountBalanceHistory(
     Map<String, dynamic> account,
     DateTime month,
+  ) => _balanceHistory(month, 'l.account=?', [
+    account['bank_id'] ?? account['id'],
+  ]);
+
+  /// Same eligible asset scope as Home's total; linked instruments never double
+  /// count their owner. Opening balances and transfers remain ledger entries.
+  Future<List<BalancePoint>> allAccountsBalanceHistory(DateTime month) =>
+      _balanceHistory(
+        month,
+        "l.account IN (SELECT id FROM accounts WHERE archived=0 AND included=1 AND bank_id IS NULL AND kind!='Credit')",
+        [],
+      );
+
+  Future<List<BalancePoint>> _balanceHistory(
+    DateTime month,
+    String where,
+    List<Object?> args,
   ) async {
-    final owner = account['bank_id'] ?? account['id'];
     final start = DateTime(month.year, month.month);
     final end = DateTime(month.year, month.month + 1);
     final now = DateTime.now();
@@ -125,12 +141,12 @@ extension FinanceInsights on Ledger {
         ? DateTime(now.year, now.month, now.day)
         : end.subtract(const Duration(days: 1));
     final before = await query(
-      'SELECT COALESCE(SUM(l.delta),0) n FROM entries l JOIN events e ON e.id=l.event WHERE l.account=? AND e.stamp<?',
-      [owner, start.millisecondsSinceEpoch],
+      'SELECT COALESCE(SUM(l.delta),0) n FROM entries l JOIN events e ON e.id=l.event WHERE $where AND e.stamp<?',
+      [...args, start.millisecondsSinceEpoch],
     );
     final days = await query(
-      "SELECT strftime('%Y-%m-%d',e.stamp/1000,'unixepoch','localtime') day,SUM(l.delta) delta FROM entries l JOIN events e ON e.id=l.event WHERE l.account=? AND e.stamp>=? AND e.stamp<? GROUP BY day ORDER BY day",
-      [owner, start.millisecondsSinceEpoch, end.millisecondsSinceEpoch],
+      "SELECT strftime('%Y-%m-%d',e.stamp/1000,'unixepoch','localtime') day,SUM(l.delta) delta FROM entries l JOIN events e ON e.id=l.event WHERE $where AND e.stamp>=? AND e.stamp<? GROUP BY day ORDER BY day",
+      [...args, start.millisecondsSinceEpoch, end.millisecondsSinceEpoch],
     );
     final deltas = {
       for (final row in days) row['day'] as String: row['delta'] as int,

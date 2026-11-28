@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paisaro/main.dart';
 import 'package:paisaro/core/database.dart';
-import 'package:paisaro/app/design.dart';
 import 'package:paisaro/app/transaction_row.dart';
 
 void main() {
@@ -44,7 +43,9 @@ void main() {
       await tester.tap(find.text('Accounts').last);
       await tester.pumpAndSettle();
       expect(find.byType(PageView), findsOneWidget);
-      await tester.tap(find.byType(AccountCardView).first);
+      await tester.tap(find.byKey(const ValueKey('account-page-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Manage account').first);
       await tester.pumpAndSettle();
       final edit = find.widgetWithText(OutlinedButton, 'Edit account details');
       await tester.ensureVisible(edit);

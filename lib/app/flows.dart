@@ -864,7 +864,8 @@ class _AccountComposerState extends State<AccountComposer> {
   final due = TextEditingController(text: '1');
   final holder = TextEditingController();
   final lastFour = TextEditingController();
-  int icon = 0, color = 0, accent = 0;
+  int icon = 0, color = 1, accent = 0;
+  bool customColor = false;
   bool preferred = false, excluded = false;
   String kind = 'Bank';
   int bank = 0;
@@ -905,6 +906,10 @@ class _AccountComposerState extends State<AccountComposer> {
 
   Future<void> _save() async {
     if (busy) return;
+    if (widget.row != null && (widget.row!['currency'] ?? 'INR') != 'INR') {
+      setState(() => error = s.legacyCurrencyAccountError);
+      return;
+    }
     setState(() {
       busy = true;
       error = null;
@@ -925,6 +930,9 @@ class _AccountComposerState extends State<AccountComposer> {
           holder: holder.text,
           lastFour: lastFour.text,
           currency: 'INR',
+          correctedBalance: opening.text.trim().isEmpty
+              ? null
+              : parsePaise(opening.text),
         );
         if (mounted) Navigator.pop(context, true);
         return;
@@ -1074,6 +1082,9 @@ class _AccountComposerState extends State<AccountComposer> {
                                   ? null
                                   : (_) => setState(() {
                                       kind = k;
+                                      if (!customColor) {
+                                        color = Ledger.defaultAccountColor(k);
+                                      }
                                       bank = 0;
                                       icon = switch (k) {
                                         'Cash' || 'UPI' => 4,
@@ -1170,6 +1181,26 @@ class _AccountComposerState extends State<AccountComposer> {
                             helperText: bank > 0 ? s.independent : null,
                           ),
                         ),
+                      if (widget.row != null &&
+                          bank == 0 &&
+                          kind != 'Credit' &&
+                          widget.row!['archived'] != 1) ...[
+                        TextField(
+                          key: const ValueKey('account-corrected-balance'),
+                          controller: opening,
+                          enabled: !busy,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: s.correctBalance,
+                            prefixText: '₹ ',
+                            helperText: s.correctBalanceHelp,
+                            helperMaxLines: 3,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                       if (widget.row != null)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1282,6 +1313,7 @@ class _AccountComposerState extends State<AccountComposer> {
                                           accent = i;
                                         } else {
                                           color = i;
+                                          customColor = true;
                                         }
                                       }),
                                 icon: Icon(
@@ -1750,9 +1782,9 @@ class TransactionDetailsSheet extends StatelessWidget {
     final material = MaterialLocalizations.of(context);
     final signed = amount == '••••'
         ? amount
-        : kind == 'expense'
+        : kind == 'expense' || kind == 'adjustment_down'
         ? '−$amount'
-        : kind == 'income'
+        : kind == 'income' || kind == 'adjustment_up'
         ? '+$amount'
         : amount;
     final heading = category(row['title'] as String? ?? eventType(kind));

@@ -66,6 +66,30 @@ class LockController {
   final requests = ValueNotifier<int>(0), changes = ValueNotifier<int>(0);
   final session = LockSession();
   bool authenticating = false;
+  int gates = 0;
+  Completer<bool>? _challenge;
+  bool get challengePending => _challenge != null;
+  Future<bool> requestAuthentication() {
+    if (gates != 1 || challengePending) return Future.value(false);
+    _challenge = Completer<bool>();
+    final result = _challenge!.future;
+    session.lock(force: true);
+    requests.value++;
+    return result;
+  }
+
+  void completeChallenge(bool success) {
+    final pending = _challenge;
+    _challenge = null;
+    pending?.complete(success);
+  }
+
+  void cancelChallenge() {
+    session.lock(force: true);
+    completeChallenge(false);
+    requests.value++;
+  }
+
   void lockNow() => requests.value++;
   void reload() => changes.value++;
 }
@@ -202,69 +226,10 @@ Future<bool> requireAuthentication(
   final config = await loadLockConfig();
   if (!config.enabled && !force) return true;
   if (!context.mounted) return false;
-  var pin = '', busy = false;
-  String? error;
-  return await showDialog<bool>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, set) {
-            final s = AppLocalizations.of(ctx);
-            Future<void> check(bool bio) async {
-              if (busy) return;
-              set(() => busy = true);
-              try {
-                final ok = bio
-                    ? await authenticateBiometric(s.enterPin)
-                    : await verifyStoredPin(pin);
-                if (!ctx.mounted) return;
-                if (ok) {
-                  lockController.session.finishAuthentication(true);
-                  lockController.reload();
-                  Navigator.pop(ctx, true);
-                } else {
-                  set(() {
-                    error = bio ? s.bioUnavailableHelp : s.incorrectPin;
-                    busy = false;
-                    pin = '';
-                  });
-                }
-              } on PinThrottled {
-                if (ctx.mounted) {
-                  set(() {
-                    error = s.lockThrottled;
-                    busy = false;
-                  });
-                }
-              } catch (_) {
-                if (ctx.mounted) {
-                  set(() {
-                    error = s.lockStorageError;
-                    busy = false;
-                  });
-                }
-              }
-            }
-
-            return Dialog(
-              child: PinPanel(
-                length: pin.length,
-                busy: busy,
-                error: error,
-                onDigit: (digit) => set(() {
-                  if (pin.length < pinMaxLength) pin += digit;
-                }),
-                onDelete: () => set(
-                  () =>
-                      pin = pin.isEmpty ? '' : pin.substring(0, pin.length - 1),
-                ),
-                onUnlock: () => check(false),
-                onBiometric: config.biometric ? () => check(true) : null,
-              ),
-            );
-          },
-        ),
-      ) ??
-      false;
+  if (!config.hasPin && !config.biometric) return false;
+  // Reuse the root gate instead of putting a second PIN dialog behind it.
+  // Only this fresh challenge can authorize its waiting settings/data action.
+  return lockController.requestAuthentication();
 }
 
 class LockGate extends StatefulWidget {
@@ -283,6 +248,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    lockController.gates++;
     WidgetsBinding.instance.addObserver(this);
     lockController.requests.addListener(_lock);
     lockController.changes.addListener(_reload);
@@ -295,6 +261,8 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     lockController.requests.removeListener(_lock);
     lockController.changes.removeListener(_reload);
+    lockController.gates--;
+    lockController.completeChallenge(false);
     super.dispose();
   }
 
@@ -322,6 +290,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
     } catch (_) {
       if (mounted && version == generation) {
         setState(() => session.failClosed());
+        lockController.completeChallenge(false);
       }
     }
   }
@@ -330,7 +299,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
     FocusManager.instance.primaryFocus?.unfocus();
     if (mounted) {
       setState(() {
-        session.lock();
+        session.lock(force: lockController.challengePending);
         pin = '';
         error = null;
       });
@@ -343,6 +312,9 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
     setState(() {
       if (state == AppLifecycleState.resumed) {
         session.resume();
+        if (session.phase == LockPhase.unlocked) {
+          lockController.completeChallenge(true);
+        }
       } else if (state == AppLifecycleState.paused ||
           state == AppLifecycleState.hidden) {
         session.background();
@@ -354,7 +326,8 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
   }
 
   Future<void> _check(bool biometric) async {
-    if (!session.beginAuthentication()) return;
+    if (!session.beginAuthentication(biometric: biometric)) return;
+    final ticket = session.authenticationTicket!;
     setState(() => error = null);
     try {
       final ok = biometric
@@ -362,7 +335,8 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
           : await verifyStoredPin(pin);
       if (!mounted) return;
       setState(() {
-        session.finishAuthentication(ok);
+        if (!session.finishAuthentication(ok, ticket: ticket)) return;
+        if (ok && session.foreground) lockController.completeChallenge(true);
         pin = '';
         if (!ok) {
           error = biometric
@@ -373,14 +347,14 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
     } on PinThrottled {
       if (mounted) {
         setState(() {
-          session.finishAuthentication(false);
+          if (!session.finishAuthentication(false, ticket: ticket)) return;
           error = AppLocalizations.of(context).lockThrottled;
         });
       }
     } catch (_) {
       if (mounted) {
         setState(() {
-          session.finishAuthentication(false);
+          if (!session.finishAuthentication(false, ticket: ticket)) return;
           error = AppLocalizations.of(context).lockStorageError;
         });
       }
@@ -398,14 +372,26 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
           excluding: blocked,
           child: IgnorePointer(
             ignoring: blocked,
-            child: TickerMode(enabled: !blocked, child: widget.child),
+            child: TickerMode(
+              enabled: !blocked && session.foreground,
+              child: widget.child,
+            ),
           ),
         ),
         if (blocked)
           Positioned.fill(
             child: Material(
               color: Theme.of(context).scaffoldBackgroundColor,
-              child: !session.foreground || session.phase == LockPhase.loading
+              child: !session.foreground
+                  ? Center(
+                      child: Image.asset(
+                        'assets/brand/logo.png',
+                        width: 64,
+                        height: 64,
+                        excludeFromSemantics: true,
+                      ),
+                    )
+                  : session.phase == LockPhase.loading
                   ? const Center(child: CircularProgressIndicator())
                   : session.phase == LockPhase.unavailable
                   ? Center(
@@ -435,6 +421,9 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
                       ),
                       onUnlock: () => _check(false),
                       onBiometric: config.biometric ? () => _check(true) : null,
+                      onCancel: lockController.challengePending
+                          ? lockController.cancelChallenge
+                          : null,
                     ),
             ),
           ),

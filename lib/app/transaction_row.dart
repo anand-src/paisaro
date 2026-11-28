@@ -35,9 +35,9 @@ class TransactionRow extends StatelessWidget {
     final amount = hidden
         ? '••••'
         : amountOverride ??
-              '${kind == 'income'
+              '${kind == 'income' || kind == 'adjustment_up'
                   ? '+'
-                  : kind == 'expense'
+                  : kind == 'expense' || kind == 'adjustment_down'
                   ? '−'
                   : ''}$raw';
     final color = kind == 'income'
@@ -46,9 +46,8 @@ class TransactionRow extends StatelessWidget {
         ? c.expense
         : Theme.of(context).colorScheme.onSurface;
     final tags = row['label_names'] as String? ?? '';
-    final amountStyle = TextStyle(
-      fontSize: 16,
-      fontWeight: FontWeight.w600,
+    final textTheme = Theme.of(context).textTheme;
+    final amountStyle = textTheme.titleMedium!.copyWith(
       color: color,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
@@ -59,7 +58,7 @@ class TransactionRow extends StatelessWidget {
           name,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          style: textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 3),
         Row(
@@ -78,7 +77,10 @@ class TransactionRow extends StatelessWidget {
                 '$category · ${row['account']}${kind == 'transfer' && row['target'] != null ? ' → ${row['target']}' : ''}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: c.muted),
+                style: textTheme.labelMedium?.copyWith(
+                  color: c.muted,
+                  fontWeight: FontWeight.w400,
+                ),
               ),
             ),
           ],
@@ -95,7 +97,11 @@ class TransactionRow extends StatelessWidget {
                     tags,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, color: c.muted),
+                    style: textTheme.labelSmall?.copyWith(
+                      color: c.muted,
+                      fontWeight: FontWeight.w400,
+                      letterSpacing: 0,
+                    ),
                   ),
                 ),
               ],
@@ -108,7 +114,13 @@ class TransactionRow extends StatelessWidget {
       children: [
         MoneyText(amount, style: amountStyle, align: TextAlign.right),
         const SizedBox(height: 3),
-        Text(date, style: TextStyle(fontSize: 12, color: c.muted)),
+        Text(
+          date,
+          style: textTheme.labelMedium?.copyWith(
+            color: c.muted,
+            fontWeight: FontWeight.w400,
+          ),
+        ),
       ],
     );
     return Semantics(
@@ -122,7 +134,7 @@ class TransactionRow extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          padding: const EdgeInsets.symmetric(vertical: 8),
           child: LayoutBuilder(
             builder: (context, box) {
               final painter = TextPainter(
@@ -133,6 +145,7 @@ class TransactionRow extends StatelessWidget {
               final stack =
                   MediaQuery.textScalerOf(context).scale(15) > 22 ||
                   painter.width > box.maxWidth * .45;
+              painter.dispose();
               final icon = CategoryGlyph(
                 row['title'] as String? ?? 'Transfer',
                 size: 40,

@@ -10,6 +10,50 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get greetingMorning => 'Good morning';
+
+  @override
+  String get greetingAfternoon => 'Good afternoon';
+
+  @override
+  String get greetingEvening => 'Good evening';
+
+  @override
+  String get legacyCurrencyAccountError =>
+      'This account uses an unsupported legacy currency. Editing is disabled in this INR release; its currency and value have not been changed.';
+
+  @override
+  String get installmentPaid => 'Paid';
+
+  @override
+  String get editScheduledEmi => 'Edit scheduled EMI';
+
+  @override
+  String get scheduledInstallment => 'Scheduled installment';
+
+  @override
+  String get fullInstallmentHelp =>
+      'This records the full scheduled installment. To change future installments, use Edit scheduled EMI. Partial repayments are not supported in this flow.';
+
+  @override
+  String get emiEditHelp =>
+      'Change future unpaid installments only. Paid history, original principal, interest rate and account balances stay unchanged. Future interest is recalculated using the existing monthly method.';
+
+  @override
+  String get futureInstallments => 'Future installments';
+
+  @override
+  String get remainingPayable => 'Projected remaining payable';
+
+  @override
+  String get scheduleChangedError =>
+      'The loan may have changed. Close and reopen this editor before trying again. No payment was posted.';
+
+  @override
+  String get backupWriteError =>
+      'Unable to write and verify the backup. Choose a writable location with enough free space, then try again.';
+
+  @override
   String get fieldRequired => 'This field is required.';
 
   @override
@@ -432,6 +476,36 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get today => 'Today';
+
+  @override
+  String get allAccounts => 'All accounts';
+
+  @override
+  String accountCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count accounts',
+      one: '1 account',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String accountPageLabel(String name, int page, int count) {
+    return '$name, $page of $count';
+  }
+
+  @override
+  String get noTransactionsToday => 'No transactions today';
+
+  @override
+  String get restoreRefreshFailed =>
+      'Data was restored, but the screen could not refresh. Reopen the app to reload your records.';
+
+  @override
+  String get accountRequiredHelp =>
+      'Add an account to record where money comes from or goes. You can explore the app without one.';
 
   @override
   String get yesterday => 'Yesterday';
@@ -1341,7 +1415,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountLedgerLocked =>
-      'Type, parent and opening balance are preserved. Record a transaction to change the balance.';
+      'Account type and linked bank cannot be changed.';
+
+  @override
+  String get correctBalance => 'Correct current balance';
+
+  @override
+  String get correctBalanceHelp =>
+      'Leave blank to keep the current balance. A correction is recorded separately from income and expenses.';
+
+  @override
+  String get balanceAdjustment => 'Balance correction';
 
   @override
   String get archiveAccount => 'Archive account?';

@@ -24,14 +24,20 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // ---- onboarding: first account through the composer sheet ----
-      await tester.tap(find.text('Get Started'));
+      // ---- onboarding creates starter accounts; another account is optional ----
+      await tester.enterText(find.byType(TextFormField), 'Ananya');
+      await tester.pump();
+      await tester.ensureVisible(find.text('Continue'));
+      await tester.tap(find.text('Continue'));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Create first account'));
+      await tester.tap(find.text('Accounts').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Create first account'));
+      await tester.tap(find.byTooltip('Add account'));
       await tester.pumpAndSettle();
-      expect(find.text('Add account'), findsOneWidget);
+      expect(find.text('Add account'), findsWidgets);
       await tester.enterText(find.byType(TextField).first, 'Everyday');
       await tester.ensureVisible(find.byKey(const ValueKey('account-opening')));
       await tester.enterText(
@@ -39,6 +45,8 @@ void main() {
         '1000.25',
       );
       await tester.tap(find.widgetWithText(FilledButton, 'Save Account'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Home').last);
       await tester.pumpAndSettle();
       expect(find.text('₹1,000.25'), findsOneWidget);
 
@@ -96,8 +104,11 @@ void main() {
       // ---- primary tabs and account-specific history ----
       await tester.tap(find.text('Accounts'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('account-page-3')));
+      await tester.pumpAndSettle();
       expect(find.text('Everyday'), findsWidgets);
-      expect(find.textContaining('Account history'), findsOneWidget);
+      final dynamic book = tester.state(find.byType(Book));
+      expect(book.selectedAccount['name'], 'Everyday');
 
       await tester.tap(find.text('Search'));
       await tester.pumpAndSettle();

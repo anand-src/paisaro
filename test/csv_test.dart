@@ -119,6 +119,48 @@ void main() {
     },
   );
 
+  test(
+    'import preserves same-day transactions with different times or categories',
+    () async {
+      final db = await ledger();
+      addTearDown(db.close);
+      const csv =
+          'Date,Time,Type,Amount,Account,Category,Note\r\n'
+          '2026-11-01,09:30,Expense,50,Bank,Food & Dining,Lunch\r\n'
+          '2026-11-01,10:30,Expense,50,Bank,Food & Dining,Lunch\r\n'
+          '2026-11-01,09:30,Expense,50,Bank,Transport,Lunch\r\n';
+      final table = parseCsv(csv);
+      final mapping = CsvColumnMap.detect(table.headers);
+      final plan = await planCsv(db, table, mapping);
+      expect(plan.valid, hasLength(3));
+      expect(plan.duplicates, 0);
+      await applyCsv(db, plan.valid);
+      expect(await balance(db, 1), 85000);
+      final repeat = await planCsv(db, table, mapping);
+      expect(repeat.valid, isEmpty);
+      expect(repeat.duplicates, 3);
+    },
+  );
+
+  test('identical CSV rows are counted individually and re-import is matched by count', () async {
+    final db = await ledger();
+    addTearDown(db.close);
+    const csv =
+        'Date,Time,Type,Amount,Account,Category,Note\r\n'
+        '2026-11-01,09:30,Expense,50,Bank,Food & Dining,Lunch\r\n'
+        '2026-11-01,09:30,Expense,50,Bank,Food & Dining,Lunch\r\n';
+    final table = parseCsv(csv);
+    final mapping = CsvColumnMap.detect(table.headers);
+    final first = await planCsv(db, table, mapping);
+    expect(first.valid, hasLength(2));
+    expect(first.duplicates, 0);
+    await applyCsv(db, first.valid);
+    expect(await balance(db, 1), 90000);
+    final repeat = await planCsv(db, table, mapping);
+    expect(repeat.valid, isEmpty);
+    expect(repeat.duplicates, 2);
+  });
+
   test('parser handles quoted commas, escaped quotes and a BOM', () {
     final table = parseCsv(
       '\ufeffDate,Note\r\n'

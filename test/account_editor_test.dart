@@ -7,6 +7,26 @@ import 'package:paisaro/core/database.dart';
 import 'package:paisaro/l10n/app_localizations.dart';
 
 void main() {
+  test('balance corrections preserve transactions and income reports', () async {
+    final db = Ledger(NativeDatabase.memory());
+    addTearDown(db.close);
+    await db.account('Cash', 10000, kind: 'Cash');
+    final account = (await db.rows('SELECT id FROM accounts')).single['id'] as int;
+    Future<void> correct(int value) => db.updateAccount(
+      account, 'Cash', archived: false, included: true, preferred: true,
+      correctedBalance: value,
+    );
+    await correct(15000);
+    await correct(15000);
+    await correct(2500);
+    final rows = await db.rows('SELECT kind,amount FROM events ORDER BY id');
+    expect(rows.map((row) => row['kind']), ['opening', 'adjustment_up', 'adjustment_down']);
+    expect((await db.rows('SELECT SUM(delta) value FROM entries')).single['value'], 2500);
+    expect(await db.report('account', DateTime(2000), DateTime(2100)), isEmpty);
+    await expectLater(correct(-1), throwsFormatException);
+    expect((await db.rows('SELECT SUM(delta) value FROM entries')).single['value'], 2500);
+  });
+
   testWidgets('create and edit real account metadata, colors and eligibility', (
     tester,
   ) async {
@@ -80,6 +100,7 @@ void main() {
     expect(await db.eligibleBalance(), 123456);
     await show(row);
     await enter('account-holder', 'Updated holder');
+    await enter('account-corrected-balance', '1000.00');
     final excluded = find.widgetWithText(
       SwitchListTile,
       'Exclude from total balance',
@@ -91,7 +112,19 @@ void main() {
     row = (await db.rows('SELECT * FROM accounts')).single;
     expect(row['holder'], 'Updated holder');
     expect(await db.eligibleBalance(), 0);
-    expect((await db.rows('SELECT COUNT(*) n FROM events')).single['n'], 1);
+    final events = await db.rows('SELECT kind,amount FROM events ORDER BY id');
+    expect(events.map((e) => e['kind']), ['opening', 'adjustment_down']);
+    expect(events.last['amount'], 23456);
+    expect(
+      (await db.rows('SELECT SUM(delta) n FROM entries')).single['n'],
+      100000,
+    );
+    expect(
+      (await db.rows(
+        "SELECT COUNT(*) n FROM events WHERE kind IN ('income','expense')",
+      )).single['n'],
+      0,
+    );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
