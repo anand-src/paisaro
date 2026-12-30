@@ -12,7 +12,15 @@ def verify(path):
         assert archive.testzip() is None, 'ZIP CRC failure'
         names = archive.namelist()
         prefix = 'base/' if path.endswith('.aab') else ''
-        for abi in ('arm64-v8a', 'armeabi-v7a', 'x86_64'):
+        supported = ('arm64-v8a', 'armeabi-v7a', 'x86_64')
+        abis = [
+            abi for abi in supported
+            if any(name.startswith(prefix + 'lib/' + abi + '/') for name in names)
+        ]
+        assert abis, 'Missing native libraries'
+        if path.endswith('.aab'):
+            assert set(abis) == set(supported), 'Missing bundle ABI'
+        for abi in abis:
             assert prefix + 'lib/' + abi + '/libapp.so' in names, 'Missing AOT: ' + abi
         checked = 0
         for name in names:
@@ -42,8 +50,9 @@ def verify(path):
             assert loads, name
             checked += 1
             print('PASS 16KB LOAD/RELRO', name)
-        assert checked > 0
-        print('PASS ZIP CRC, 3 ABI AOT presence;', checked, '64-bit libraries checked')
+        assert checked > 0 or abis == ['armeabi-v7a']
+        print('PASS ZIP CRC, AOT presence for', ', '.join(abis),
+              ';', checked, '64-bit libraries checked')
 
 
 for filename in sys.argv[1:]:

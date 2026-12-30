@@ -98,29 +98,9 @@ class _BalanceHistoryChartState extends State<BalanceHistoryChart> {
                           pick(event.localPosition.dx, box.maxWidth),
                       onLongPressMoveUpdate: (event) =>
                           pick(event.localPosition.dx, box.maxWidth),
-                      child: TweenAnimationBuilder<double>(
-                        tween: Tween(begin: 0, end: 1),
-                        duration: Brand.motion(
-                          context,
-                          const Duration(milliseconds: 400),
-                        ),
-                        builder: (context, value, _) => ClipRect(
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            widthFactor: value,
-                            child: CustomPaint(
-                              size: Size(
-                                box.maxWidth,
-                                widget.compact ? 28 : 54,
-                              ),
-                              painter: _BalancePainter(
-                                widget.points,
-                                ink,
-                                selected,
-                              ),
-                            ),
-                          ),
-                        ),
+                      child: CustomPaint(
+                        size: Size(box.maxWidth, widget.compact ? 28 : 54),
+                        painter: _BalancePainter(widget.points, ink, selected),
                       ),
                     ),
                   ),

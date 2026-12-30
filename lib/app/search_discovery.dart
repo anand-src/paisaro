@@ -2,14 +2,15 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:paisaro_glass/paisaro_glass.dart';
 
 import '../core/database.dart';
 import '../core/money.dart';
 import '../core/finance_insights.dart';
 import '../l10n/app_localizations.dart';
+import 'account_widgets.dart';
 import 'design.dart';
 import 'flows.dart';
-import 'transaction_row.dart';
 
 enum DiscoveryPeriod { thisMonth, lastMonth, thisWeek, custom }
 
@@ -65,6 +66,8 @@ class SearchDiscoveryPage extends StatefulWidget {
     required this.eventType,
     required this.onTransaction,
     required this.onViewAll,
+    this.onBack,
+    this.onExport,
   });
   final Ledger db;
   final bool hidden;
@@ -73,6 +76,8 @@ class SearchDiscoveryPage extends StatefulWidget {
   final String Function(String) categoryName, eventType;
   final FutureOr<void> Function(Map<String, dynamic>) onTransaction;
   final void Function(FilterDraft) onViewAll;
+  final VoidCallback? onBack;
+  final void Function(HistoryScope scope)? onExport;
   @override
   State<SearchDiscoveryPage> createState() => _SearchDiscoveryPageState();
 }
@@ -245,21 +250,23 @@ class _SearchDiscoveryPageState extends State<SearchDiscoveryPage> {
 
   Future<void> filters() async {
     searchFocus.unfocus();
-    final result = await showPaisaroSheet<FilterDraft>(
-      context: context,
-      builder: (_) => FiltersSheet(
-        query: query,
-        kind: kind,
-        account: account,
-        category: category,
-        label: label,
-        range: range,
-        minimum: minimum,
-        maximum: maximum,
-        accounts: widget.accounts,
-        categories: widget.categories,
-        labels: widget.labels,
-        categoryName: widget.categoryName,
+    final result = await Navigator.push<FilterDraft>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => FiltersSheet(
+          query: query,
+          kind: kind,
+          account: account,
+          category: category,
+          label: label,
+          range: range,
+          minimum: minimum,
+          maximum: maximum,
+          accounts: widget.accounts,
+          categories: widget.categories,
+          labels: widget.labels,
+          categoryName: widget.categoryName,
+        ),
       ),
     );
     if (result == null || !mounted) return;
@@ -272,12 +279,9 @@ class _SearchDiscoveryPageState extends State<SearchDiscoveryPage> {
     minimum = result.minimum;
     maximum = result.maximum;
     rowLimit = 10;
-    if (result.range != null) {
+    if (result.range != null && result.range != range) {
       range = result.range!;
       period = DiscoveryPeriod.custom;
-    } else {
-      period = DiscoveryPeriod.thisMonth;
-      range = discoveryRange(period, DateTime.now());
     }
     reload();
   }
@@ -288,99 +292,129 @@ class _SearchDiscoveryPageState extends State<SearchDiscoveryPage> {
     DiscoveryPeriod.thisWeek => s.thisWeek,
     DiscoveryPeriod.custom => s.customDateRange,
   };
+  Future<void> _sort(int count) async {
+    final picked = await Navigator.push<HistoryOrder>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SortResultsPage(current: order, count: count),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      order = picked;
+      rowLimit = 10;
+    });
+    reload();
+  }
+
+  void _clearFilters() {
+    search.clear();
+    setState(() {
+      query = '';
+      kind = null;
+      account = null;
+      category = null;
+      label = null;
+      minimum = null;
+      maximum = null;
+      period = DiscoveryPeriod.thisMonth;
+      range = discoveryRange(period, DateTime.now());
+      order = HistoryOrder.newest;
+      rowLimit = 10;
+    });
+    reload();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final c = Brand.colors(context);
+    final s = AppLocalizations.of(context);
+    final accountName =
+        widget.accounts.where((a) => a['id'] == account).firstOrNull?['name']
+            as String?;
+    final kindLabel = kind == null
+        ? s.all
+        : kind == 'expense'
+        ? s.expense
+        : kind == 'income'
+        ? s.income
+        : s.transfer;
     return ListView(
       key: const PageStorageKey('discovery'),
-      padding: EdgeInsets.fromLTRB(16, 16, 16, Brand.bottomClearance(context)),
+      padding: const EdgeInsets.fromLTRB(21, 6, 21, 24),
       children: [
-        TextField(
-          key: const ValueKey('discovery-search'),
-          controller: search,
-          focusNode: searchFocus,
-          onChanged: changed,
-          textInputAction: TextInputAction.search,
-          onSubmitted: (_) => reload(),
-          decoration: InputDecoration(
-            hintText: s.searchTransactions,
-            prefixIcon: const Icon(Icons.search, size: 22),
-            suffixIcon: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (query.isNotEmpty)
-                  IconButton(
-                    tooltip: s.clearSearch,
-                    onPressed: () {
-                      search.clear();
-                      changed('');
-                    },
-                    icon: const Icon(Icons.close, size: 20),
-                  ),
-                IconButton(
-                  tooltip: s.filters,
-                  onPressed: filters,
-                  icon: Badge(
-                    isLabelVisible: filtered,
-                    child: const Icon(Icons.tune_outlined, size: 22),
-                  ),
-                ),
-              ],
-            ),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)),
-          ),
+        AccountTopBar(
+          title: s.search,
+          onBack: widget.onBack,
+          actionGlyph: 'gca7ef9f2d',
+          actionLabel: s.filters,
+          onAction: filters,
         ),
-        const SizedBox(height: 16),
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 4,
-          children: [
-            Text(s.overview, style: Brand.sectionTitle),
-            Semantics(
-              container: true,
-              button: true,
-              child: PopupMenuButton<DiscoveryPeriod>(
-                tooltip: s.period,
-                initialValue: period,
-                onSelected: choosePeriod,
-                itemBuilder: (_) => [
-                  for (final value in DiscoveryPeriod.values)
-                    PopupMenuItem(
-                      value: value,
-                      child: Text(periodTitle(value)),
-                    ),
-                ],
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: 48,
-                    maxWidth: MediaQuery.sizeOf(context).width - 32,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          periodTitle(period),
-                          maxLines: 2,
-                          style: TextStyle(fontSize: 13, color: c.muted),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Icon(Icons.expand_more, size: 18, color: c.muted),
-                    ],
-                  ),
+        const SizedBox(height: 6),
+        GlassPanel(
+          light: true,
+          radius: 30,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: TextField(
+            key: const ValueKey('discovery-search'),
+            controller: search,
+            focusNode: searchFocus,
+            onChanged: changed,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => reload(),
+            style: accountText(15, weight: FontWeight.w500),
+            decoration: InputDecoration(
+              hintText: s.searchTransactions,
+              hintStyle: accountMuted(context, 15),
+              prefixIcon: Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: GlassGlyph(
+                  'gcffc45622',
+                  size: 20,
+                  color: accountMutedColor(context),
                 ),
               ),
+              prefixIconConstraints: const BoxConstraints(
+                minWidth: 30,
+                minHeight: 30,
+              ),
+              suffixIcon: query.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: s.clearSearch,
+                      onPressed: () {
+                        search.clear();
+                        changed('');
+                      },
+                      icon: const Icon(Icons.close, size: 19),
+                    ),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              filled: false,
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            PopupMenuButton<DiscoveryPeriod>(
+            tooltip: 'Period',
+            onSelected: choosePeriod,
+            itemBuilder: (_) => [for (final p in DiscoveryPeriod.values) PopupMenuItem(value:p, child:Text(periodTitle(p)))],
+            child: IgnorePointer(child:_SearchChip(label:periodTitle(period), onTap:filters))),
+            _SearchChip(label: kindLabel, onTap: filters),
+            _SearchChip(label: accountName ?? s.allAccounts, onTap: filters),
+            _SearchChip(
+              label: s.viewAll,
+              onTap: () {
+                searchFocus.unfocus();
+                widget.onViewAll(draft);
+              },
             ),
           ],
         ),
-        if (period == DiscoveryPeriod.custom)
-          Text(
-            '${MaterialLocalizations.of(context).formatShortDate(range.start)} – ${MaterialLocalizations.of(context).formatShortDate(range.end)}',
-            style: TextStyle(color: c.muted, fontSize: 12),
-          ),
         FutureBuilder<(List<Map<String, dynamic>>, List<Map<String, dynamic>>)>(
           future: data,
           builder: (context, snapshot) {
@@ -408,196 +442,116 @@ class _SearchDiscoveryPageState extends State<SearchDiscoveryPage> {
                         .firstOrNull?['count']
                     as int? ??
                 rows.length;
-            final content = Column(
+            if ((waiting || failed) && rows.isEmpty) {
+              return AsyncContentPlaceholder(failed: failed, onRetry: reload, child: const SizedBox(height:260));
+            }
+            if (rows.isEmpty) {
+              return _EmptySearch(
+                filtered: filtered,
+                onClear: _clearFilters,
+                onFilters: filters,
+              );
+            }
+            final net = income - expense;
+            final results = Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 8),
-                Panel(
-                  padding: EdgeInsets.zero,
-                  child: LayoutBuilder(
-                    builder: (context, box) {
-                      double amountWidth(int value) {
-                        final painter = TextPainter(
-                          text: TextSpan(
-                            text: widget.hidden ? '••••' : rupees(value),
-                            style: DefaultTextStyle.of(context).style.copyWith(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          textDirection: Directionality.of(context),
-                          textScaler: MediaQuery.textScalerOf(context),
-                        )..layout();
-                        final width = painter.width;
-                        painter.dispose();
-                        return width;
-                      }
-
-                      final columnWidth = (box.maxWidth - 48) / 3;
-                      final compact =
-                          box.maxWidth >= 270 &&
-                          MediaQuery.textScalerOf(context).scale(14) <= 21 &&
-                          [
-                            income,
-                            expense,
-                            income - expense,
-                          ].every((value) => amountWidth(value) <= columnWidth);
-                      final summaries = [
-                        summaryMetric(s.income, income, c.income),
-                        summaryMetric(s.expenses, expense, c.expense),
-                        Tooltip(
-                          message: s.filteredNetHelp,
-                          child: summaryMetric(
-                            s.netBalance,
-                            income - expense,
-                            c.transfer,
-                          ),
-                        ),
-                      ];
-                      return Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (compact)
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  for (
-                                    var i = 0;
-                                    i < summaries.length;
-                                    i++
-                                  ) ...[
-                                    if (i > 0) const SizedBox(width: 10),
-                                    Expanded(child: summaries[i]),
-                                  ],
-                                ],
-                              )
-                            else
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  for (
-                                    var i = 0;
-                                    i < summaries.length;
-                                    i++
-                                  ) ...[
-                                    if (i > 0) const SizedBox(height: 12),
-                                    summaries[i],
-                                  ],
-                                ],
-                              ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 12,
-                  children: [
-                    Text(
-                      s.matchingTransactions(count),
-                      style: Brand.sectionTitle,
-                    ),
-                    Semantics(
-                      container: true,
-                      button: true,
-                      child: PopupMenuButton<HistoryOrder>(
-                        initialValue: order,
-                        onSelected: (value) {
-                          order = value;
-                          rowLimit = 10;
-                          reload();
-                        },
-                        itemBuilder: (_) => [
-                          for (final value in HistoryOrder.values)
-                            PopupMenuItem(
-                              value: value,
-                              child: Text(orderTitle(value)),
-                            ),
-                        ],
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          child: Text(
-                            orderTitle(order),
-                            style: TextStyle(color: c.muted, fontSize: 12),
+                const SizedBox(height: 14),
+                GlassPanel(
+                  light: true,
+                  radius: 23,
+                  padding: const EdgeInsets.fromLTRB(18, 15, 18, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${s.netCash} · $count matches',
+                        style: accountMuted(context, 12.5),
+                      ),
+                      const SizedBox(height: 5),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          widget.hidden
+                              ? '••••'
+                              : '${net < 0 ? '' : '+'}${rupees(net)}',
+                          maxLines: 1,
+                          style: accountText(
+                            40,
+                            weight: FontWeight.w600,
+                            spacing: -1.9,
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 7),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              query.isEmpty ? s.allAccounts : query,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: accountMuted(context, 12),
+                            ),
+                          ),
+                          Text(
+                            periodTitle(period),
+                            style: accountMuted(context, 12),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-                Row(
+                const SizedBox(height: 18),
+                AccountSectionTitle(
+                  kind == 'expense'
+                      ? 'Matching expenses'
+                      : s.matchingTransactions(count),
+                  action: orderTitle(order),
+                  onAction: () => _sort(count),
+                ),
+                AccountGroup(
                   children: [
-                    Expanded(
-                      child: Text(s.transactions, style: Brand.sectionTitle),
-                    ),
-                    TextButton(
-                      onPressed: () {
-                        FocusScope.of(context).unfocus();
-                        widget.onViewAll(draft);
-                      },
-                      child: Text(s.viewAll),
-                    ),
+                    for (final row in rows)
+                      SearchResultCell(
+                        row: row,
+                        hidden: widget.hidden,
+                        categoryName: widget.categoryName,
+                        eventType: widget.eventType,
+                        onTap: () async {
+                          searchFocus.unfocus();
+                          await widget.onTransaction(row);
+                          if (mounted) searchFocus.unfocus();
+                        },
+                      ),
                   ],
                 ),
-                if (rows.isEmpty)
-                  EmptyState(
-                    icon: Icons.search_outlined,
-                    title: filtered ? s.noMatches : s.noTransactionsInPeriod,
-                    message: filtered ? s.noResults : null,
-                    action: filtered
-                        ? TextButton(
-                            onPressed: () {
-                              search.clear();
-                              query = '';
-                              kind = null;
-                              account = null;
-                              category = null;
-                              label = null;
-                              minimum = null;
-                              maximum = null;
-                              reload();
-                            },
-                            child: Text(s.clear),
-                          )
-                        : null,
-                  )
-                else
-                  for (final row in rows)
-                    TransactionRow(
-                      row: row,
-                      hidden: widget.hidden,
-                      categoryName: widget.categoryName,
-                      eventType: widget.eventType,
-                      onTap: () async {
-                        searchFocus.unfocus();
-                        await widget.onTransaction(row);
-                        if (mounted) searchFocus.unfocus();
-                      },
-                    ),
-                if (rows.length < count)
-                  OutlinedButton(
+                if (rows.length < count) ...[
+                  const SizedBox(height: 10),
+                  GlassAction(
+                    text: s.loadMore,
                     onPressed: () {
                       rowLimit += 30;
                       reload();
                     },
-                    child: Text(s.loadMore),
                   ),
+                ],
+                if (widget.onExport != null) ...[
+                  const SizedBox(height: 10),
+                  GlassAction(
+                    text: 'Export matches',
+                    leading: const GlassGlyph('g5b9e078a0', size: 19),
+                    onPressed: () => widget.onExport!(scope),
+                  ),
+                ],
               ],
             );
-            return waiting || failed
-                ? AsyncContentPlaceholder(
-                    key: const ValueKey('search-pending'),
-                    failed: failed,
-                    onRetry: reload,
-                    child: content,
-                  )
-                : content;
+            if (waiting || failed) {
+              return AsyncContentPlaceholder(key: const ValueKey('search-pending'), failed: failed, onRetry: reload, child: results);
+            }
+            return results;
           },
         ),
       ],
@@ -611,26 +565,296 @@ class _SearchDiscoveryPageState extends State<SearchDiscoveryPage> {
     HistoryOrder.lowest => s.lowestFirst,
     HistoryOrder.name => s.transactionName,
   };
+}
 
-  Widget summaryMetric(String title, int amount, Color color) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(title, style: TextStyle(fontSize: 13, color: color)),
-        const SizedBox(height: 4),
-        FittedBox(
-          alignment: Alignment.centerLeft,
-          fit: BoxFit.scaleDown,
-          child: MoneyText(
-            widget.hidden ? '••••' : rupees(amount),
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: color,
+class _SearchChip extends StatelessWidget {
+  const _SearchChip({required this.label, required this.onTap});
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => GlassTap(
+    onTap: onTap,
+    label: label,
+    child: GlassPanel(
+      light: true,
+      radius: 24,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: accountText(12.5, weight: FontWeight.w500),
+      ),
+    ),
+  );
+}
+
+class SearchResultCell extends StatelessWidget {
+  const SearchResultCell({
+    super.key,
+    required this.row,
+    required this.hidden,
+    required this.categoryName,
+    required this.eventType,
+    required this.onTap,
+  });
+  final Map<String, dynamic> row;
+  final bool hidden;
+  final String Function(String) categoryName;
+  final String Function(String) eventType;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final kind = row['kind'] as String? ?? 'expense';
+    final value = hidden ? '••••' : rupees(row['amount'] as int? ?? 0);
+    final signed = value == '••••'
+        ? value
+        : kind == 'expense'
+        ? '−$value'
+        : kind == 'income'
+        ? '+$value'
+        : value;
+    final color = kind == 'income'
+        ? GlassScope.of(context).positive
+        : kind == 'expense'
+        ? GlassScope.of(context).negative
+        : accountMutedColor(context);
+    final stamp = DateTime.fromMillisecondsSinceEpoch(row['stamp'] as int);
+    final today = DateUtils.isSameDay(stamp, DateTime.now());
+    final time = today
+        ? TimeOfDay.fromDateTime(stamp).format(context)
+        : MaterialLocalizations.of(context).formatMediumDate(stamp);
+    final title = row['title'] as String? ?? eventType(kind);
+    return AccountCell(
+      title: categoryName(title),
+      subtitle: '${row['account'] ?? ''} · $time',
+      leadingWidget: CategoryGlyph(
+        title,
+        size: 37,
+        artwork: row['category_artwork'] as String?,
+        symbol: row['category_symbol'] as int?,
+        tintOverride: row['category_tint'] is int
+            ? Color(row['category_tint'] as int)
+            : row['category_color'] is int
+            ? Brand.categoryPalette[(row['category_color'] as int) % 5]
+            : null,
+        iconOverride: categoryIconFor(
+          title,
+          row['category_icon'] as int? ?? 0,
+          Theme.of(context).colorScheme,
+        ),
+      ),
+      trailing: Text(
+        signed,
+        maxLines: 1,
+        style: accountText(
+          14,
+          weight: FontWeight.w600,
+          color: color,
+          spacing: -.28,
+        ),
+      ),
+      onTap: onTap,
+    );
+  }
+}
+
+class _EmptySearch extends StatelessWidget {
+  const _EmptySearch({
+    required this.filtered,
+    required this.onClear,
+    required this.onFilters,
+  });
+  final bool filtered;
+  final VoidCallback onClear, onFilters;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 68, 0, 24),
+      child: Column(
+        children: [
+          Container(
+            width: 150,
+            height: 150,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white.withValues(alpha: .08)),
+            ),
+            child: Center(
+              child: Container(
+                width: 104,
+                height: 104,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      accountSkin(context).accent.withValues(alpha: .7),
+                      accountSkin(context).accent.withValues(alpha: .16),
+                    ],
+                  ),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: .14),
+                  ),
+                ),
+                child: const Center(child: GlassGlyph('gcf25b6844', size: 38)),
+              ),
             ),
           ),
-        ),
-      ],
+          const SizedBox(height: 18),
+          Text(
+            filtered ? 'No transactions found' : s.noTransactionsInPeriod,
+            textAlign: TextAlign.center,
+            style: accountText(24, weight: FontWeight.w600, spacing: -.8),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            filtered
+                ? 'Try a different word or widen the date range.'
+                : s.noResults,
+            textAlign: TextAlign.center,
+            style: accountMuted(context, 13.5),
+          ),
+          const SizedBox(height: 18),
+          if (filtered)
+            GlassAction(
+              text: 'Clear filters',
+              leading: const GlassGlyph('g2c5c279f0', size: 19),
+              onPressed: onClear,
+            )
+          else
+            GlassAction(
+              text: s.filters,
+              leading: const GlassGlyph('gca7ef9f2d', size: 19),
+              onPressed: onFilters,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class SortResultsPage extends StatefulWidget {
+  const SortResultsPage({
+    super.key,
+    required this.current,
+    required this.count,
+  });
+  final HistoryOrder current;
+  final int count;
+
+  @override
+  State<SortResultsPage> createState() => _SortResultsPageState();
+}
+
+class _SortResultsPageState extends State<SortResultsPage> {
+  late HistoryOrder order;
+
+  @override
+  void initState() {
+    super.initState();
+    order = widget.current;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppLocalizations.of(context);
+    final labels = {
+      HistoryOrder.newest: s.newestFirst,
+      HistoryOrder.oldest: s.oldestFirst,
+      HistoryOrder.highest: s.highestFirst,
+      HistoryOrder.lowest: s.lowestFirst,
+      HistoryOrder.name: s.transactionName,
+    };
+    return AccountGlassPage(
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 21),
+            child: AccountTopBar(
+              title: 'Sort results',
+              onBack: () => Navigator.maybePop(context),
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(21, 18, 21, 24),
+              children: [
+                Center(
+                  child: Container(
+                    width: 118,
+                    height: 118,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        colors: [
+                          accountSkin(context).accent.withValues(alpha: .55),
+                          accountSkin(context).accent.withValues(alpha: .08),
+                        ],
+                      ),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: .12),
+                      ),
+                    ),
+                    child: const Center(
+                      child: GlassGlyph('g2c5c279f0', size: 42),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  'Choose an order',
+                  textAlign: TextAlign.center,
+                  style: accountText(28, weight: FontWeight.w600, spacing: -1),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Search results · ${widget.count} transactions',
+                  textAlign: TextAlign.center,
+                  style: accountMuted(context, 13.5),
+                ),
+                const SizedBox(height: 20),
+                AccountGroup(
+                  children: [
+                    for (final value in HistoryOrder.values)
+                      AccountCell(
+                        title: labels[value]!, leadingWidget: const Icon(Icons.sort, size:18),
+                        onTap: () => setState(() => order = value),
+                        trailing: order == value
+                            ? GlassGlyph(
+                                'g832266c79',
+                                size: 18,
+                                color: accountLink(context),
+                              )
+                            : Container(
+                                width: 20,
+                                height: 20,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: .45),
+                                  ),
+                                ),
+                              ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(21, 6, 21, 12),
+            child: GlassAction(
+              text: 'Apply order',
+              leading: const GlassGlyph('g34fcf2b4f', size: 20),
+              onPressed: () => Navigator.pop(context, order),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

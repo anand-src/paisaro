@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data' show BytesBuilder;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -15,7 +16,7 @@ const _documents = MethodChannel('app.paisaro/device');
 Future<void> restoreVerifiedBackup(Ledger db, Map<String, dynamic> data) async {
   await db.transaction(() async {
     final history = await db.rows(
-      "SELECT key,value FROM settings WHERE key IN ('last_backup','last_backup_records')",
+      "SELECT key,value FROM settings WHERE key IN ('last_backup','last_backup_records','backup_anchor')",
     );
     await restoreSnapshot(db, data);
     for (final row in history) {
@@ -81,22 +82,54 @@ Future<Uri?> saveBackupDocument({
   }
 }
 
-Future<Uint8List> readBackupDocument(Uri uri) async {
+const maxDocumentBytes = 64 * 1024 * 1024;
+const maxPhotoBytes = 8 * 1024 * 1024;
+
+Future<Uint8List> readBackupDocument(
+  Uri uri, {
+  int maxBytes = maxDocumentBytes,
+}) async {
+  if (maxBytes < 1 || maxBytes > maxDocumentBytes) {
+    throw ArgumentError.value(maxBytes, 'maxBytes');
+  }
   try {
     final bytes = uri.scheme == 'content'
         ? await _documents.invokeMethod<Uint8List>('readDocument', {
             'uri': uri.toString(),
+            'maxBytes': maxBytes,
           })
-        : await File.fromUri(uri).readAsBytes();
+        : await _readFile(uri, maxBytes);
+    if (bytes != null && bytes.length > maxBytes) {
+      throw const BackupException('size');
+    }
     if (bytes == null || bytes.isEmpty) {
       throw const BackupException('incomplete');
     }
     return bytes;
+  } on PlatformException catch (e) {
+    throw BackupException(e.code == 'document_size' ? 'size' : 'access');
   } on BackupException {
     rethrow;
   } catch (_) {
     throw const BackupException('access');
   }
+}
+
+Future<Uint8List> _readFile(Uri uri, int maxBytes) async {
+  if (uri.scheme != 'file' || uri.host.isNotEmpty) {
+    throw const BackupException('access');
+  }
+  final file = File.fromUri(uri);
+  if (await file.length() > maxBytes) throw const BackupException('size');
+  final buffer = BytesBuilder(copy: false);
+  // A file can grow after the length check.
+  await for (final chunk in file.openRead()) {
+    if (buffer.length + chunk.length > maxBytes) {
+      throw const BackupException('size');
+    }
+    buffer.add(chunk);
+  }
+  return buffer.takeBytes();
 }
 
 Future<void> verifyBackupWrite(

@@ -85,21 +85,70 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Daily'));
     await tester.pumpAndSettle();
-    expect(find.byType(ListTile).evaluate().length, lessThan(10));
-    final key =
-        'report-row-day-${now.year}-${now.month.toString().padLeft(2, '0')}-28';
+    final chart = find.byKey(const ValueKey('report-bar'));
+    await tester.ensureVisible(chart);
+    await tester.pumpAndSettle();
+    await tester.tap(chart);
+    await tester.pumpAndSettle();
+    expect(find.byType(CashFlowPage), findsOneWidget);
+    final prefix =
+        'report-row-day-${now.year}-${now.month.toString().padLeft(2, '0')}-';
+    final oldest = find.byKey(ValueKey('${prefix}01'));
+    // Daily selects today, so the chart's six day buckets end today and
+    // the oldest shown bucket is five days earlier (never the 1st unless
+    // today is the 6th). Long ranges are exercised separately below.
+    final trendOldest = DateTime(now.year, now.month, now.day - 5);
+    final trendOldestKey =
+        'report-row-day-${trendOldest.year}-'
+        '${trendOldest.month.toString().padLeft(2, '0')}-'
+        '${trendOldest.day.toString().padLeft(2, '0')}';
+    expect(find.byKey(ValueKey(trendOldestKey)), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    final start = DateTime(now.year, now.month);
+    final rows = await db.report(
+      'day',
+      start,
+      DateTime(now.year, now.month + 1),
+    );
+    expect(rows, hasLength(28));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: Brand.theme(Brightness.light),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: CashFlowPage(
+          range: DateTimeRange(
+            start: start,
+            end: DateTime(now.year, now.month, 28),
+          ),
+          group: 'day',
+          rows: rows,
+          money: rupees,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(oldest, findsNothing);
+    final scrollable = find
+        .descendant(
+          of: find.byType(CashFlowPage),
+          matching: find.byType(Scrollable),
+        )
+        .first;
     await tester.scrollUntilVisible(
-      find.byKey(ValueKey(key)),
-      500,
-      scrollable: find
-          .descendant(
-            of: find.byKey(const PageStorageKey('reports')),
-            matching: find.byType(Scrollable),
-          )
-          .first,
+      find.byKey(ValueKey('${prefix}28')),
+      250,
+      scrollable: scrollable,
+    );
+    await tester.scrollUntilVisible(
+      oldest,
+      300,
+      scrollable: scrollable,
       maxScrolls: 30,
     );
-    expect(find.byKey(ValueKey(key)), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(oldest.hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

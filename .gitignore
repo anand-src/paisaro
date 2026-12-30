@@ -77,3 +77,12 @@ local.properties
 /docs/verification/
 /docs/archive/
 /docs/bundle-signing*.txt
+
+# Local references, test captures and nested Flutter build output
+/Paisaro-Glass/
+/qa-results/
+/packages/*/build/
+/packages/paisaro_glass/pubspec.lock
+*.apk
+*.aab
+*.apks

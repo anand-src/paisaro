@@ -29,7 +29,7 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('large summary values use full-width rows without shrinking', (
+  testWidgets('large signed net and result amounts remain inside the viewport', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(360, 1000);
@@ -42,18 +42,13 @@ void main() {
     await db.post('income', 123456789, 1, category: 14);
     await tester.pumpWidget(discovery.host(discovery.page(db)));
     await tester.pumpAndSettle();
-    final income = find.text('Income');
-    final expenses = find.text('Expenses');
-    expect(
-      tester.getTopLeft(expenses).dy,
-      greaterThan(tester.getTopLeft(income).dy),
-    );
-    final value = find.text('₹12,34,567.89').first;
-    expect(value, findsOneWidget);
-    final fit = find
-        .ancestor(of: value, matching: find.byType(FittedBox))
-        .first;
-    expect(tester.getSize(fit).width, tester.getSize(value).width);
+    final value = find.text('+\u20b912,34,567.89');
+    expect(value, findsNWidgets(2));
+    for (final match in value.evaluate()) {
+      final rect = tester.getRect(find.byWidget(match.widget));
+      expect(rect.left, greaterThanOrEqualTo(0));
+      expect(rect.right, lessThanOrEqualTo(tester.view.physicalSize.width / tester.view.devicePixelRatio));
+    }
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

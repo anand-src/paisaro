@@ -11,8 +11,9 @@ void main() {
     testWidgets(
       'glass navigation opaque=$opaque targets, semantics and actions',
       (tester) async {
-        final fonts = FontLoader('Manrope')
-          ..addFont(rootBundle.load('assets/fonts/Manrope.ttf'));
+        // Load the production font, not an unused design-source font.
+        final fonts = FontLoader('Inter')
+          ..addFont(rootBundle.load('assets/fonts/Inter.ttf'));
         await fonts.load();
         tester.view.physicalSize = const Size(320, 800);
         tester.view.devicePixelRatio = 1;
@@ -51,7 +52,7 @@ void main() {
         final painter = TextPainter(
           text: TextSpan(
             text: label.data,
-            style: label.style!.copyWith(fontFamily: 'Manrope'),
+            style: label.style!.copyWith(fontFamily: 'Inter'),
           ),
           textDirection: TextDirection.ltr,
         )..layout(maxWidth: tester.getSize(find.text('Transactions')).width);

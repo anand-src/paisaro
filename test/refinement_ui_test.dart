@@ -1,10 +1,9 @@
+import 'package:paisaro_glass/paisaro_glass.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:paisaro/app/accounts_carousel.dart';
-import 'package:paisaro/app/navigation.dart';
 import 'package:paisaro/app/transaction_row.dart';
 import 'package:paisaro/core/database.dart';
 import 'package:paisaro/main.dart';
@@ -36,7 +35,7 @@ void main() {
       expect(find.byType(FilterChip), findsNothing);
       expect(
         tester.getRect(find.byKey(const PageStorageKey('accounts'))).bottom,
-        lessThanOrEqualTo(tester.getRect(find.byType(GlassNavigation)).top),
+        lessThanOrEqualTo(tester.getRect(find.byType(GlassNav)).top),
       );
       expect(find.text('Works fully offline'), findsNothing);
       expect(find.text('Holder not added'), findsNothing);
@@ -44,24 +43,17 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('account-page-2')));
       await tester.pumpAndSettle();
       expect(find.text('Shared bank balance'), findsOneWidget);
-      final card = tester.getSize(find.byType(AccountCarouselCard).first);
+      final card = tester.getSize(find.byKey(const ValueKey('account-card-2')));
       expect(card.height, lessThanOrEqualTo(card.width / 1.8 + 15));
       final cash = find.byKey(const ValueKey('account-page-3'));
       await tester.ensureVisible(cash);
       await tester.tap(cash);
       await tester.pumpAndSettle();
-      final title = find.text('Cash only');
-      await tester.scrollUntilVisible(
-        title,
-        160,
-        scrollable: find
-            .descendant(
-              of: find.byKey(const PageStorageKey('accounts')),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      expect(title, findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('account-card-3')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Account history'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TransactionRow>(find.byType(TransactionRow)).row['note'], 'Cash only');
       expect(find.byType(TransactionRow), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

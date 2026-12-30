@@ -55,7 +55,7 @@ void main() {
     expect(loan['principal'], 100000);
     expect(loan['months'], 12);
     expect(loan['rate'], 0);
-    expect(db.schemaVersion, 11);
+    expect(db.schemaVersion, 12);
     expect(await checkHealth(db), isEmpty);
     expect(
       (await db.rows('SELECT COUNT(*) n FROM installments')).single['n'],

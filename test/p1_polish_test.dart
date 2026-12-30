@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paisaro/app/design.dart';
-import 'package:paisaro/app/transaction_row.dart';
+import 'package:paisaro/app/account_widgets.dart';
 import 'package:paisaro/core/database.dart';
 import 'package:paisaro/l10n/app_localizations.dart';
 import 'package:paisaro/main.dart';
@@ -27,7 +27,9 @@ class DelayedLedger extends Ledger {
     int? label,
     DateTime? start,
     DateTime? end,
-    int limit = 30,
+    int? minimum,
+    int? maximum,
+    int? limit = 30,
     int offset = 0,
   }) {
     if (hold && (limit == 30 || limit == 10)) {
@@ -52,6 +54,8 @@ class DelayedLedger extends Ledger {
       label: label,
       start: start,
       end: end,
+      minimum: minimum,
+      maximum: maximum,
       limit: limit,
       offset: offset,
     );
@@ -113,7 +117,7 @@ void main() {
       state.onSearch('coffee');
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Home').last);
+      await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       db.hold = true;
       final viewAll = find.widgetWithText(TextButton, 'View all').first;
@@ -135,7 +139,7 @@ void main() {
         find.byKey(const ValueKey('transactions-pending')),
         findsOneWidget,
       );
-      expect(find.byType(TransactionRow).hitTestable(), findsNothing);
+      expect(find.byType(AccountCell).hitTestable(), findsNothing);
       db.requests.last.complete(await db.history(limit: 99));
       await tester.pumpAndSettle();
       expect(state.events.length, 4);
@@ -173,7 +177,7 @@ void main() {
       db.requests.last.completeError(StateError('offline read failure'));
       await tester.pumpAndSettle();
       expect(find.text('Retry').hitTestable(), findsOneWidget);
-      expect(find.byType(TransactionRow).hitTestable(), findsNothing);
+      expect(find.byType(AccountCell).hitTestable(), findsNothing);
       await tester.tap(find.text('Retry'));
       await tester.pump();
       db.requests.last.complete(all);
@@ -196,7 +200,7 @@ void main() {
       await discovery.seed(db);
       await tester.pumpWidget(discovery.host(discovery.page(db)));
       await tester.pumpAndSettle();
-      final before = tester.getSize(find.byType(TransactionRow).first);
+      final before = tester.getSize(find.byType(AccountCell).first);
       final future = find.byType(
         FutureBuilder<(List<Map<String, dynamic>>, List<Map<String, dynamic>>)>,
       );
@@ -208,8 +212,8 @@ void main() {
       );
       await tester.pump();
       expect(tester.getSize(future).height, height);
-      expect(tester.getSize(find.byType(TransactionRow).first), before);
-      expect(find.byType(TransactionRow).hitTestable(), findsNothing);
+      expect(tester.getSize(find.byType(AccountCell).first), before);
+      expect(find.byType(AccountCell).hitTestable(), findsNothing);
       await tester.pump(const Duration(milliseconds: 200));
       expect(tester.getSize(future).height, height);
       db.requests.last.completeError(StateError('read failed'));

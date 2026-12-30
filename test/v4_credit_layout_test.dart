@@ -48,13 +48,14 @@ void main() {
                 hidden: false,
                 money: rupees,
                 accountType: (_) => 'Credit card',
-                onSave: (_, _, _, _, _, _) {},
+                onSave: (_, _, _, _, _, _) async => null,
               ),
             ),
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('150%'), findsWidgets);
+        // Over-limit available credit is preserved (limit + negative balance).
+        expect(find.textContaining('₹5,00,00,000'), findsWidgets);
         expect(tester.takeException(), isNull);
       },
     );

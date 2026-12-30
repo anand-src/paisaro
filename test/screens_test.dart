@@ -1,3 +1,4 @@
+import 'package:paisaro_glass/paisaro_glass.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,87 +25,85 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // ---- onboarding creates starter accounts; another account is optional ----
+      await tester.ensureVisible(find.text('Get Started'));
+      await tester.tap(find.text('Get Started'));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField), 'Ananya');
       await tester.pump();
-      await tester.ensureVisible(find.text('Continue'));
-      await tester.tap(find.text('Continue'));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 100)),
-      );
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Accounts').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Add account'));
-      await tester.pumpAndSettle();
-      expect(find.text('Add account'), findsWidgets);
       await tester.enterText(find.byType(TextField).first, 'Everyday');
-      await tester.ensureVisible(find.byKey(const ValueKey('account-opening')));
-      await tester.enterText(
-        find.byKey(const ValueKey('account-opening')),
-        '1000.25',
-      );
-      await tester.tap(find.widgetWithText(FilledButton, 'Save Account'));
+      await tester.enterText(find.byType(TextField).last, '1000.25');
+      await tester.tap(find.text('Create first account').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Home').last);
-      await tester.pumpAndSettle();
-      expect(find.text('₹1,000.25'), findsOneWidget);
-
+      expect(await db.eligibleBalance(), 100025);
       // ---- balance privacy toggle ----
-      await tester.tap(find.byTooltip('Toggle amounts'));
+      // Phase 9G.1: single-account Home shows the total in the hero only;
+      // assert it on the hero RichText (hidden mode renders bullets).
+      Finder heroAmount(String value) => find.byWidgetPredicate(
+        (w) =>
+            w is RichText &&
+            w.text.toPlainText().replaceAll(' ', '').contains(value),
+      );
+      await tester.tap(find.byTooltip('Hide amounts'));
       await tester.pumpAndSettle();
-      expect(find.text('₹1,000.25'), findsNothing);
-      await tester.tap(find.byTooltip('Toggle amounts'));
+      expect(heroAmount('₹1,000.25'), findsNothing);
+      await tester.tap(find.byTooltip('Show amounts'));
       await tester.pumpAndSettle();
-      expect(find.text('₹1,000.25'), findsOneWidget);
+      expect(heroAmount('₹1,000.25'), findsOneWidget);
 
       // ---- record an expense through the bottom-sheet flow ----
       await tester.tap(find.byTooltip('Add transaction'));
       await tester.pumpAndSettle();
       expect(find.text('Add transaction'), findsWidgets);
       await tester.enterText(find.byType(TextField).first, '125');
-      final categoryChip = find.widgetWithText(ChoiceChip, 'Food & Dining');
+      final categoryChip = find.text('Food & Dining').first;
       await tester.ensureVisible(categoryChip);
       await tester.tap(categoryChip);
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Save Expense'));
+      await tester.tap(find.text('Save expense'));
       await tester.pumpAndSettle();
-      expect(find.text('₹875.25'), findsOneWidget);
-      final tile = find.descendant(
-        of: find.byType(TransactionRow),
-        matching: find.text('Food & Dining'),
+      expect(heroAmount('₹875.25'), findsOneWidget);
+      expect(await db.eligibleBalance(), 87525);
+      await tester.tap(find.text('View transaction'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byWidgetPredicate(
+          (w) => w is GlassTap && w.label == 'Transaction actions',
+        ),
       );
-      expect(tile, findsOneWidget);
-
-      // ---- details sheet, cancel then confirm delete ----
-      await tester.ensureVisible(tile);
       await tester.pumpAndSettle();
-      await tester.tap(tile);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Transaction actions'));
-      await tester.pumpAndSettle();
-      expect(find.text('Delete transaction'), findsOneWidget);
+      await tester.ensureVisible(find.text('Delete transaction'));
       await tester.tap(find.text('Delete transaction'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      expect(find.text('₹875.25'), findsOneWidget);
-
-      await tester.tap(tile);
+      expect(await db.eligibleBalance(), 87525);
+      if (find.text('Transaction details').evaluate().isEmpty) {
+        // Phase 9G.1 wrapped rows can sit below the fold; scroll the row
+        // into view before tapping it (same flow, same assertions).
+        await tester.ensureVisible(find.textContaining('125.00').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.textContaining('125.00').last);
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(
+        find.byWidgetPredicate(
+          (w) => w is GlassTap && w.label == 'Transaction actions',
+        ),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Transaction actions'));
-      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Delete transaction'));
       await tester.tap(find.text('Delete transaction'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Delete'));
       await tester.pumpAndSettle();
-      expect(find.text('₹1,000.25'), findsOneWidget);
+      expect(heroAmount('₹1,000.25'), findsOneWidget);
       expect(find.byType(TransactionRow), findsNothing);
 
       // ---- primary tabs and account-specific history ----
       await tester.tap(find.text('Accounts'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('account-page-3')));
       await tester.pumpAndSettle();
       expect(find.text('Everyday'), findsWidgets);
       final dynamic book = tester.state(find.byType(Book));
@@ -117,19 +116,7 @@ void main() {
       // ---- localization ----
       await tester.tap(find.text('Home'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.byTooltip('More'),
-        -300,
-        scrollable: find
-            .descendant(
-              of: find.byKey(const PageStorageKey('home')),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      await tester.ensureVisible(find.byTooltip('More'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('More'));
+      await tester.tap(find.text('More'));
       await tester.pumpAndSettle();
       await tester.dragUntilVisible(
         find.text('Settings'),
@@ -142,27 +129,40 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
-      final privacySwitch = find.widgetWithText(
-        SwitchListTile,
-        'Toggle amounts',
-      );
-      await tester.ensureVisible(privacySwitch);
-      await tester.pumpAndSettle();
-      await tester.tap(privacySwitch);
-      await tester.pumpAndSettle();
-      expect(tester.widget<SwitchListTile>(privacySwitch).value, isFalse);
-      await tester.tap(privacySwitch);
-      await tester.pumpAndSettle();
-      expect(tester.widget<SwitchListTile>(privacySwitch).value, isTrue);
+      // Balance privacy now lives on its own page, opened from Settings.
       await tester.scrollUntilVisible(
-        find.text('English'),
+        find.text('Show amounts'),
+        160,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show amounts'));
+      await tester.pumpAndSettle();
+      final privacySwitch = find.byType(Switch);
+      expect(tester.widget<Switch>(privacySwitch).value, isTrue);
+      await tester.tap(privacySwitch);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(privacySwitch).value, isFalse);
+      await tester.tap(privacySwitch);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(privacySwitch).value, isTrue);
+      await tester.tap(
+        find.byWidgetPredicate((w) => w is GlassTap && w.label == 'Back'),
+      );
+      await tester.pumpAndSettle();
+
+      // Language is chosen on its own page and saved explicitly.
+      await tester.scrollUntilVisible(
+        find.text('Language'),
         -160,
         scrollable: find.byType(Scrollable).last,
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('English').first);
+      await tester.tap(find.text('Language'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('हिन्दी').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save language'));
       await tester.pumpAndSettle();
       expect(find.text('भाषा'), findsOneWidget);
       expect(tester.takeException(), isNull);

@@ -16,7 +16,9 @@ import 'package:paisaro/main.dart';
 /// Never clears or seeds the production database. No performance claim: debug
 /// acceptance verifies real device rendering, gestures, and selection scopes.
 void main() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final screenshots = <String, String>{};
+  binding.reportData = {'screenshots': screenshots};
   for (final dark in [false, true]) {
     testWidgets('Android Accounts acceptance dark=$dark', (tester) async {
       final folder = Directory(
@@ -33,12 +35,13 @@ void main() {
         final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
         await File('${folder.path}/${dark ? 'dark' : 'light'}-$label.png')
             .writeAsBytes(bytes!.buffer.asUint8List());
-        // flutter test removes its Android test package after completion, so
-        // also return synthetic evidence through the host-captured test log.
-        // ignore: avoid_print
-        print(
-          'ACCOUNTS_IMAGE=${dark ? 'dark' : 'light'}-$label.png:${base64Encode(bytes.buffer.asUint8List())}',
+        // Return complete bytes through the driver, avoiding logcat's per-line
+        // truncation of base64 images.
+        screenshots['${dark ? 'dark' : 'light'}-$label.png'] = base64Encode(
+          bytes.buffer.asUint8List(),
         );
+        // ignore: avoid_print
+        print('ACCOUNTS_IMAGE=${dark ? 'dark' : 'light'}-$label.png');
         image.dispose();
       }
 
@@ -87,51 +90,27 @@ void main() {
         await tester.tap(find.text('Accounts').last);
         await tester.pumpAndSettle();
         final dynamic state = tester.state(find.byType(Book));
-        expect(state.selectedAccount, isNull);
-        await screenshot('$count-all');
+        expect(state.selectedAccount?['id'], count == 0 ? null : 1);
+        await screenshot('$count-accounts');
         final view = find.byType(PageView);
-        if (count == 1) {
-          await tester.tap(find.byKey(const ValueKey('account-page-1')));
-          await tester.pumpAndSettle();
-          expect(state.selectedAccount['id'], 1);
-          await screenshot('one-bank');
-          await tester.tap(find.byKey(const ValueKey('account-page-all')));
-          await tester.pumpAndSettle();
-          expect(state.selectedAccount, isNull);
-        }
         if (count == 3) {
           final start = tester.getCenter(view);
           final cancelled = await tester.startGesture(start);
-          await cancelled.moveBy(const Offset(-20, 0));
-          await tester.pump(const Duration(milliseconds: 100));
-          await cancelled.moveBy(const Offset(-40, 0));
-          await tester.pump(const Duration(milliseconds: 300));
+          await cancelled.moveBy(const Offset(-60, 0));
+          await tester.pump(const Duration(milliseconds: 200));
           await cancelled.up();
           await tester.pumpAndSettle();
-          expect(state.selectedAccount, isNull);
-
+          expect(state.selectedAccount['id'], 1);
           final drag = await tester.startGesture(start);
-          await drag.moveBy(const Offset(-20, 0));
-          await tester.pump(const Duration(milliseconds: 100));
-          final half = tester.getSize(view).width * .9 / 2;
+          final pageWidth = tester.getSize(view).width * .9;
           for (var i = 0; i < 5; i++) {
-            await drag.moveBy(Offset(-half / 5, 0));
+            await drag.moveBy(Offset(-pageWidth * .15, 0));
             await tester.pump(const Duration(milliseconds: 100));
           }
-          expect(state.selectedAccount, isNull);
+          expect(state.selectedAccount['id'], 2);
           await screenshot('half-swipe');
-          await drag.moveBy(const Offset(-70, 0));
           await drag.up();
           await tester.pumpAndSettle();
-          expect(state.selectedAccount['id'], 1);
-          expect(
-            state.accountEvents.every((dynamic row) => row['source'] == 1),
-            isTrue,
-          );
-          await screenshot('bank');
-          await tester.fling(view, const Offset(-220, 0), 900);
-          await tester.pumpAndSettle();
-          expect(state.selectedAccount['id'], 2);
           expect(state.accountEvents.single['note'], 'Cash income');
           await screenshot('cash');
           final all = find.widgetWithText(TextButton, 'View all').last;
@@ -153,13 +132,13 @@ void main() {
             '−₹98,76,54,321.00',
           );
           await screenshot('long-negative');
-          await tester.tap(find.byKey(const ValueKey('account-page-all')));
+          await tester.tap(find.byKey(const ValueKey('account-page-1')));
           await tester.pumpAndSettle();
-          final top = tester.getTopLeft(view).dy;
-          await tester.drag(view, const Offset(0, -150));
-          await tester.pumpAndSettle();
-          expect(tester.getTopLeft(view).dy, lessThan(top));
-          expect(state.selectedAccount, isNull);
+          expect(
+            state.accountEvents.every((dynamic row) => row['source'] == 1),
+            isTrue,
+          );
+          await screenshot('bank');
         }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());

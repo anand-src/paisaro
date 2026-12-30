@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:paisaro_glass/paisaro_glass.dart';
 
 import '../core/lock_crypto.dart';
 import '../core/lock_session.dart';
@@ -309,6 +311,12 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!mounted) return;
+    if (!kReleaseMode) {
+      debugPrint(
+        'Paisaro lock: lifecycle $state '
+        'phase=${session.phase.name} protected=${session.protected}',
+      );
+    }
     setState(() {
       if (state == AppLifecycleState.resumed) {
         session.resume();
@@ -355,7 +363,11 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
       if (mounted) {
         setState(() {
           if (!session.finishAuthentication(false, ticket: ticket)) return;
-          error = AppLocalizations.of(context).lockStorageError;
+          // A cancelled or failed biometric is not a storage failure: say so
+          // and keep the PIN available.
+          error = biometric
+              ? AppLocalizations.of(context).bioUnavailableHelp
+              : AppLocalizations.of(context).lockStorageError;
         });
       }
     }
@@ -380,54 +392,121 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
         ),
         if (blocked)
           Positioned.fill(
-            child: Material(
-              color: Theme.of(context).scaffoldBackgroundColor,
-              child: !session.foreground
-                  ? Center(
-                      child: Image.asset(
-                        'assets/brand/logo.png',
-                        width: 64,
-                        height: 64,
-                        excludeFromSemantics: true,
-                      ),
-                    )
-                  : session.phase == LockPhase.loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : session.phase == LockPhase.unavailable
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(s.lockStorageError, textAlign: TextAlign.center),
-                          TextButton(
-                            onPressed: () => _load(initial: true),
-                            child: Text(s.retry),
+            child: _LockOverlayHost(
+              child: Material(
+                color: Theme.of(context).scaffoldBackgroundColor,
+                child: !session.foreground
+                    ? const _PrivatePreview()
+                    : session.phase == LockPhase.loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : session.phase == LockPhase.unavailable
+                    ? GlassCanvas(
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(20),
+                            child: GlassPanel(
+                              light: true,
+                              radius: 23,
+                              padding: const EdgeInsets.all(20),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const SizedBox(
+                                    height: 138,
+                                    child: Center(
+                                      child: Icon(
+                                        Icons.lock_outline_rounded,
+                                        size: 54,
+                                        color: Colors.white70,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    s.lockStorageError,
+                                    textAlign: TextAlign.center,
+                                    style: glassText(13.5, family: 'Inter'),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  TextButton(
+                                    onPressed: () => _load(initial: true),
+                                    child: Text(s.retry),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
-                        ],
+                        ),
+                      )
+                    : PinPanel(
+                        value: pin,
+                        onChanged: (value) => setState(() {
+                          pin = value;
+                          error = null;
+                        }),
+                        busy: session.checking,
+                        error: error,
+                        // With biometrics available the keyboard stays closed
+                        // until the user taps the field or falls back to PIN.
+                        autofocus: !config.biometric,
+                        onUnlock: () => _check(false),
+                        onBiometric: config.biometric
+                            ? () => _check(true)
+                            : null,
+                        onCancel: lockController.challengePending
+                            ? lockController.cancelChallenge
+                            : null,
                       ),
-                    )
-                  : PinPanel(
-                      length: pin.length,
-                      busy: session.checking,
-                      error: error,
-                      onDigit: (digit) => setState(() {
-                        if (pin.length < pinMaxLength) pin += digit;
-                        error = null;
-                      }),
-                      onDelete: () => setState(
-                        () => pin = pin.isEmpty
-                            ? ''
-                            : pin.substring(0, pin.length - 1),
-                      ),
-                      onUnlock: () => _check(false),
-                      onBiometric: config.biometric ? () => _check(true) : null,
-                      onCancel: lockController.challengePending
-                          ? lockController.cancelChallenge
-                          : null,
-                    ),
+              ),
             ),
           ),
       ],
     );
   }
+}
+
+/// Opaque, theme-matched cover shown while the app is inactive/backgrounded
+/// and protection is required (notification shade, system prompts, Recents).
+/// It intentionally shows neither the launch logo nor any financial content:
+/// the OS task snapshot taken in this state is therefore safe to display.
+/// Genuine cold-start branding is unaffected.
+class _PrivatePreview extends StatelessWidget {
+  const _PrivatePreview();
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: Theme.of(context).scaffoldBackgroundColor,
+    child: const SizedBox.expand(),
+  );
+}
+
+/// Gives the lock UI its own Overlay. LockGate paints above the Navigator's
+/// Overlay on purpose (so private content is never revealed), but editable
+/// text and tooltips still require one for selection handles and menus.
+class _LockOverlayHost extends StatefulWidget {
+  const _LockOverlayHost({required this.child});
+  final Widget child;
+  @override
+  State<_LockOverlayHost> createState() => _LockOverlayHostState();
+}
+
+class _LockOverlayHostState extends State<_LockOverlayHost> {
+  late final OverlayEntry _entry = OverlayEntry(builder: (_) => widget.child);
+
+  @override
+  void didUpdateWidget(covariant _LockOverlayHost old) {
+    super.didUpdateWidget(old);
+    _entry.markNeedsBuild();
+  }
+
+  @override
+  void dispose() {
+    // mounted tracks the built overlay widget, not ownership: the entry may
+    // still be attached to the Overlay after its child unmounts.
+    _entry.remove();
+    _entry.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Overlay(initialEntries: [_entry]);
 }

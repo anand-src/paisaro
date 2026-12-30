@@ -2,6 +2,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paisaro/core/csv_io.dart';
 import 'package:paisaro/core/database.dart';
+import 'package:paisaro/core/finance_insights.dart';
 
 Future<Ledger> ledger() async {
   final db = Ledger(NativeDatabase.memory());
@@ -159,6 +160,82 @@ void main() {
     final repeat = await planCsv(db, table, mapping);
     expect(repeat.valid, isEmpty);
     expect(repeat.duplicates, 2);
+  });
+
+  test('search-scoped CSV export keeps every active filter', () async {
+    final db = await ledger();
+    addTearDown(db.close);
+    await db.customStatement(
+      "INSERT INTO labels(id,name,color) VALUES(1,'Lunch',0),(2,'Office',1)",
+    );
+    final day = DateTime(2026, 11, 5, 10);
+    await db.post(
+      'expense',
+      45050,
+      1,
+      category: 1,
+      labels: {1, 2},
+      note: 'Keep me',
+      date: day,
+    );
+    await db.post(
+      'expense',
+      12000,
+      1,
+      category: 2,
+      note: 'Other cat',
+      date: day,
+    );
+    await db.post('income', 500000, 1, category: 14, note: 'Salary', date: day);
+    await db.post(
+      'transfer',
+      10000,
+      1,
+      destination: 2,
+      note: 'Move',
+      date: day,
+    );
+    final start = DateTime(2026, 11), end = DateTime(2026, 12);
+
+    Future<List<List<String>>> rows(HistoryScope scope) async =>
+        parseCsv(await exportHistoryScope(db, scope)).rows;
+
+    final byCategory = await rows(
+      HistoryScope(category: 1, start: start, end: end),
+    );
+    expect(byCategory, hasLength(1));
+    expect(byCategory.single[2], 'Expense');
+    expect(byCategory.single[3], '450.50');
+    expect(byCategory.single[8], 'Keep me');
+    expect(byCategory.single[7].split('|').toSet(), {'Lunch', 'Office'});
+
+    final byLabel = await rows(HistoryScope(label: 2, start: start, end: end));
+    expect(byLabel, hasLength(1));
+    expect(byLabel.single[8], 'Keep me');
+
+    final byQuery = await rows(
+      HistoryScope(query: 'Salary', start: start, end: end),
+    );
+    expect(byQuery, hasLength(1));
+    expect(byQuery.single[2], 'Income');
+
+    final byKind = await rows(
+      HistoryScope(kind: 'transfer', start: start, end: end),
+    );
+    expect(byKind, hasLength(1));
+    expect(byKind.single[2], 'Transfer');
+
+    final byAmount = await rows(
+      HistoryScope(minimum: 45050, maximum: 45050, start: start, end: end),
+    );
+    expect(byAmount, hasLength(1));
+    expect(byAmount.single[3], '450.50');
+
+    // A narrowed range still excludes the November rows.
+    final december = await rows(
+      HistoryScope(category: 1, start: DateTime(2026, 12), end: DateTime(2027)),
+    );
+    expect(december, isEmpty);
   });
 
   test('parser handles quoted commas, escaped quotes and a BOM', () {

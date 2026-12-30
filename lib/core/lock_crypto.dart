@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
@@ -16,7 +17,15 @@ String newSalt() {
 
 /// PBKDF2-HMAC-SHA256 over the PIN. Only the salt and hash are stored in the
 /// platform keystore; the PIN itself is never persisted.
-Future<String> hashPin(String pin, String salt) async {
+///
+/// The derivation runs on a background isolate: 120k iterations took
+/// 743-911 ms on the OPPO CPH2531, which froze the unlock screen when it ran
+/// on the UI isolate. The algorithm, iterations, salt and output are
+/// unchanged, so existing stored PINs keep verifying.
+Future<String> hashPin(String pin, String salt) =>
+    Isolate.run(() => _hashPin(pin, salt));
+
+Future<String> _hashPin(String pin, String salt) async {
   final key =
       await Pbkdf2(
         macAlgorithm: Hmac.sha256(),

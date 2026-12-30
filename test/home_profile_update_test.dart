@@ -52,7 +52,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final button = find.widgetWithText(FilledButton, 'Continue');
+        final button = find.widgetWithText(FilledButton, 'Save');
         expect(tester.widget<FilledButton>(button).onPressed, isNull);
         await tester.enterText(find.byType(TextFormField), '   ');
         await tester.pump();
@@ -124,7 +124,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(state.total, 306800);
       expect(state.total, await db.eligibleBalance());
-      expect(find.text('₹3,068.00'), findsOneWidget);
+      // Phase 9G.1: hero only (no repeated account-row amount) — the total
+      // must appear exactly once as a RichText amount.
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is RichText &&
+              w.text.toPlainText().replaceAll(' ', '').contains('₹3,068.00'),
+        ),
+        findsOneWidget,
+      );
       final event = (await db.history(kind: 'expense')).single;
       await db.post(
         'expense',
@@ -147,7 +156,7 @@ void main() {
       expect(state.total, 556800);
       expect(state.recent, isEmpty);
       await db.post('expense', 250000, 1, category: 1);
-      await restoreVerifiedBackup(db, original);
+      await tester.runAsync(() => restoreVerifiedBackup(db, original));
       await state.load();
       await tester.pumpAndSettle();
       expect(state.total, 556800);
@@ -161,7 +170,7 @@ void main() {
   );
 
   testWidgets(
-    'daily feed shows empty Today then Yesterday and pages tied timestamps without duplicates',
+    'daily feed starts at Yesterday when Today is empty and pages tied timestamps without duplicates',
     (tester) async {
       final db = Ledger(NativeDatabase.memory());
       addTearDown(db.close);
@@ -199,8 +208,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Today'), findsOneWidget);
-      expect(find.text('No transactions today'), findsOneWidget);
+      expect(find.text('Today'), findsNothing);
+      expect(find.text('No transactions today'), findsNothing);
       expect(find.text('Yesterday'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Item 0'), 400, maxScrolls: 30);
       await tester.pumpAndSettle();

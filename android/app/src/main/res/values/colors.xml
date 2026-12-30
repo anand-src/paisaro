@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#0F3A2B</color>
-    <color name="brand_primary">#164C3B</color>
-    <color name="brand_deep">#0F3A2B</color>
+    <!-- Matches the approved launcher artwork background. -->
+    <color name="ic_launcher_background">#080407</color>
+    <!-- Neutral system-splash surface: advertises neither Ruby nor Cobalt. -->
+    <color name="launch_neutral">#0B0A0D</color>
+    <color name="brand_primary">#0B0A0D</color>
+    <color name="brand_deep">#0B0A0D</color>
 </resources>

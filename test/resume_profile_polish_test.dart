@@ -114,10 +114,22 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Asha'), findsOneWidget);
-    expect(find.byType(Image), findsOneWidget);
+    expect(
+      find.byWidgetPredicate((w) => w is Image && w.image is MemoryImage),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Asha'));
     await tester.pumpAndSettle();
+    final edit = find.bySemanticsLabel('Edit profile').first;
+    await tester.ensureVisible(edit);
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, 'Maya');
+    await tester.ensureVisible(find.text('Save'));
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(find.text('Maya'), findsOneWidget);

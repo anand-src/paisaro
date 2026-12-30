@@ -1,3 +1,5 @@
+import 'dart:ui' show FrameTiming;
+
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,9 +38,18 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await binding.watchPerformance(() async {
+      // watchPerformance's on-device GC connection is incompatible with DDS
+      // loopback forwarding on this SDK. FrameTiming needs no VM connection;
+      // CPU/GC timelines are captured by tester_profile_driver on the host.
+      final frames = <FrameTiming>[];
+      void collect(List<FrameTiming> timings) => frames.addAll(timings);
+      await Future<void>.delayed(const Duration(seconds: 2));
+      binding.addTimingsCallback(collect);
+      try {
         for (var i = 0; i < 6; i++) {
-          await tester.tap(find.text('Transactions').last);
+          await tester.tap(find.text('Search').last);
+          await tester.pumpAndSettle();
+          await tester.tap(find.widgetWithText(TextButton, 'View all').last);
           await tester.pumpAndSettle();
           await tester.fling(
             find.byKey(const PageStorageKey('transactions')),
@@ -53,7 +64,27 @@ void main() {
           await tester.tap(find.text('Home').last);
           await tester.pumpAndSettle();
         }
-      }, reportKey: opaque ? 'opaque' : 'glass');
+        await Future<void>.delayed(const Duration(seconds: 2));
+      } finally {
+        binding.removeTimingsCallback(collect);
+      }
+      expect(
+        frames,
+        isNotEmpty,
+        reason: 'Engine FrameTimings must be delivered',
+      );
+      final build = frames.map((f) => f.buildDuration.inMicroseconds).toList()
+        ..sort();
+      final raster = frames.map((f) => f.rasterDuration.inMicroseconds).toList()
+        ..sort();
+      binding.reportData ??= {};
+      binding.reportData![opaque ? 'opaque' : 'glass'] = {
+        'frames': frames.length,
+        'build_p95_ms': build[((build.length - 1) * .95).round()] / 1000,
+        'raster_p95_ms': raster[((raster.length - 1) * .95).round()] / 1000,
+        'scope':
+            'Functional integration run; use profile driver for benchmarks',
+      };
       await tester.pumpWidget(const SizedBox.shrink());
       await db.close();
     });

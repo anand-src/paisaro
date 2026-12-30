@@ -40,7 +40,7 @@ void main() {
       expect(counts['categories'], 20);
       expect(counts['events'], 4);
       expect(counts['entries'], 5);
-      expect(data['schema'], 11);
+      expect(data['schema'], 12);
       expect(data['format'], backupFormat);
 
       final bytes = await encodeBackup(data);

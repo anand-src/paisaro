@@ -14,12 +14,14 @@ class TransactionRow extends StatelessWidget {
     required this.eventType,
     required this.onTap,
     this.amountOverride,
+    this.preferCategory = false,
   });
   final Map<String, dynamic> row;
   final bool hidden;
   final String Function(String) categoryName, eventType;
   final VoidCallback onTap;
   final String? amountOverride;
+  final bool preferCategory;
 
   @override
   Widget build(BuildContext context) {
@@ -27,10 +29,32 @@ class TransactionRow extends StatelessWidget {
     final kind = row['kind'] as String;
     final category = categoryName(row['title'] as String? ?? eventType(kind));
     final note = (row['note'] as String? ?? '').trim();
-    final name = note.isEmpty ? category : note;
+    final accountText =
+        '${row['account']}${kind == 'transfer' && row['target'] != null ? ' → ${row['target']}' : ''}';
+    // Reference identity (Home groups and full Transactions): bold category
+    // on top, account/method · note below. A missing category title promotes
+    // the note, and a note is never repeated twice. Search keeps its
+    // note-first identity unchanged.
+    final String name;
+    final String subtitle;
+    if (preferCategory) {
+      name = category.trim().isNotEmpty
+          ? category
+          : (note.isNotEmpty ? note : eventType(kind));
+      subtitle = [
+        accountText,
+        if (note.isNotEmpty && note != name) note,
+      ].join(' · ');
+    } else {
+      name = note.isEmpty ? category : note;
+      subtitle = '$category · $accountText';
+    }
     final stamp = DateTime.fromMillisecondsSinceEpoch(row['stamp'] as int);
-    final date =
-        '${MaterialLocalizations.of(context).formatShortDate(stamp)}\n${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(stamp))}';
+    final local = MaterialLocalizations.of(context);
+    final shortDate = local.formatShortDate(stamp);
+    final time = local.formatTimeOfDay(TimeOfDay.fromDateTime(stamp));
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final date = '$shortDate\n$time';
     final raw = rupees(row['amount'] as int);
     final amount = hidden
         ? '••••'
@@ -40,9 +64,15 @@ class TransactionRow extends StatelessWidget {
                   : kind == 'expense' || kind == 'adjustment_down'
                   ? '−'
                   : ''}$raw';
-    final color = kind == 'income'
+    // Grouped lists colour-code the sign (income green, expense red,
+    // transfers neutral); Search keeps its previous monochrome amounts.
+    final color = !preferCategory
+        ? (kind == 'income'
+              ? c.income
+              : Theme.of(context).colorScheme.onSurface)
+        : (kind == 'income' || kind == 'adjustment_up')
         ? c.income
-        : kind == 'expense'
+        : (kind == 'expense' || kind == 'adjustment_down')
         ? c.expense
         : Theme.of(context).colorScheme.onSurface;
     final tags = row['label_names'] as String? ?? '';
@@ -56,7 +86,7 @@ class TransactionRow extends StatelessWidget {
       children: [
         Text(
           name,
-          maxLines: 1,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
         ),
@@ -74,8 +104,8 @@ class TransactionRow extends StatelessWidget {
             const SizedBox(width: 4),
             Expanded(
               child: Text(
-                '$category · ${row['account']}${kind == 'transfer' && row['target'] != null ? ' → ${row['target']}' : ''}',
-                maxLines: 1,
+                subtitle,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: textTheme.labelMedium?.copyWith(
                   color: c.muted,
@@ -85,7 +115,7 @@ class TransactionRow extends StatelessWidget {
             ),
           ],
         ),
-        if (tags.isNotEmpty)
+        if (tags.isNotEmpty && !preferCategory)
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Row(
@@ -109,18 +139,22 @@ class TransactionRow extends StatelessWidget {
           ),
       ],
     );
+    // Grouped rows show the signed amount only; the precise date/time stays
+    // in the details opened by the tap.
     Widget financial() => Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         MoneyText(amount, style: amountStyle, align: TextAlign.right),
-        const SizedBox(height: 3),
-        Text(
-          date,
-          style: textTheme.labelMedium?.copyWith(
-            color: c.muted,
-            fontWeight: FontWeight.w400,
+        if (!preferCategory) ...[
+          const SizedBox(height: 3),
+          Text(
+            date,
+            style: textTheme.labelMedium?.copyWith(
+              color: c.muted,
+              fontWeight: FontWeight.w400,
+            ),
           ),
-        ),
+        ],
       ],
     );
     return Semantics(
@@ -129,7 +163,7 @@ class TransactionRow extends StatelessWidget {
       onTap: onTap,
       button: true,
       label:
-          '$name, $category, ${row['account']}${kind == 'transfer' && row['target'] != null ? ' → ${row['target']}' : ''}, $amount, $date${tags.isEmpty ? '' : ', $tags'}',
+          '$name, $subtitle, $amount, $shortDate $time${tags.isEmpty ? '' : ', $tags'}',
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
@@ -149,7 +183,11 @@ class TransactionRow extends StatelessWidget {
               final icon = CategoryGlyph(
                 row['title'] as String? ?? 'Transfer',
                 size: 40,
-                tintOverride: row['category_color'] is int
+                artwork: row['category_artwork'] as String?,
+                symbol: row['category_symbol'] as int?,
+                tintOverride: row['category_tint'] is int
+                    ? Color(row['category_tint'])
+                    : row['category_color'] is int
                     ? Brand.categoryPalette[(row['category_color'] as int)
                           .clamp(0, 4)]
                     : null,
@@ -161,6 +199,20 @@ class TransactionRow extends StatelessWidget {
                       )
                     : null,
               );
+              final shownIcon = Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: dark
+                      ? Colors.white.withValues(alpha: .06)
+                      : Colors.black.withValues(alpha: .04),
+                  border: Border.all(
+                    color: dark ? Colors.white12 : Colors.black12,
+                  ),
+                ),
+                child: Center(child: icon),
+              );
               if (stack) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -168,7 +220,7 @@ class TransactionRow extends StatelessWidget {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        icon,
+                        shownIcon,
                         const SizedBox(width: 10),
                         Expanded(child: identity()),
                       ],
@@ -181,7 +233,7 @@ class TransactionRow extends StatelessWidget {
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  icon,
+                  shownIcon,
                   const SizedBox(width: 10),
                   Expanded(child: identity()),
                   const SizedBox(width: 12),

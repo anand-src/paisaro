@@ -7,7 +7,7 @@ import 'package:paisaro/core/database.dart';
 import 'package:paisaro/l10n/app_localizations.dart';
 
 void main() {
-  for (final width in [320, 480]) {
+  for (final width in [320, 360, 393, 411, 480, 600]) {
     for (final locale in ['en', 'hi']) {
       for (final dark in [false, true]) {
         testWidgets('sheet keyboard $width $locale dark=$dark at 2x', (

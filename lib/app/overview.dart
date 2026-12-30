@@ -1,7 +1,11 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:paisaro_glass/paisaro_glass.dart';
 
+import '../core/finance_insights.dart';
 import '../l10n/app_localizations.dart';
+import 'account_widgets.dart';
+import 'balance_chart.dart';
 import 'design.dart';
 
 /// Fallback account colours kept for the group/category editors, which store a
@@ -321,4 +325,210 @@ class _SpendingOverviewState extends State<SpendingOverview> {
       ],
     );
   }
+}
+
+/// Balance overview (state 003): the live total, account balances and the
+/// existing balance history, without duplicating ledger calculations.
+class BalanceOverviewPage extends StatefulWidget {
+  const BalanceOverviewPage({
+    super.key,
+    required this.accounts,
+    required this.total,
+    required this.hidden,
+    required this.money,
+    required this.points,
+    this.income = 0,
+    this.expense = 0,
+    this.selectedAccountId,
+    this.onSelectAccount,
+    this.onToggleHidden,
+  });
+  final List<Map<String, dynamic>> accounts;
+  final int total, income, expense;
+  final bool hidden;
+  final String Function(int) money;
+  final List<BalancePoint> points;
+  final int? selectedAccountId;
+  final ValueChanged<int>? onSelectAccount;
+  final ValueChanged<bool>? onToggleHidden;
+
+  @override
+  State<BalanceOverviewPage> createState() => _BalanceOverviewPageState();
+}
+
+class _BalanceOverviewPageState extends State<BalanceOverviewPage> {
+  late bool hidden = widget.hidden;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppLocalizations.of(context);
+    return AccountGlassPage(
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 21),
+            child: AccountTopBar(
+              title: s.overview,
+              onBack: () => Navigator.maybePop(context),
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(21, 8, 21, 20),
+              children: [
+                GlassPanel(
+                  shine: true,
+                  light: true,
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            s.totalBalance,
+                            style: accountText(
+                              15,
+                              color: GlassScope.of(context).secondaryInk,
+                            ),
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            tooltip: hidden ? s.showAmounts : s.hideAmounts,
+                            onPressed: () {
+                              final value = !hidden;
+                              setState(() => hidden = value);
+                              widget.onToggleHidden?.call(value);
+                            },
+                            icon: Icon(
+                              hidden
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                              size: 19,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          hidden ? '••••' : widget.money(widget.total),
+                          textAlign: TextAlign.center,
+                          style:
+                              accountText(
+                                42,
+                                weight: FontWeight.w600,
+                                spacing: -1.8,
+                              ).copyWith(
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _metric(
+                              context,
+                              s.income,
+                              hidden ? '••••' : widget.money(widget.income),
+                              GlassScope.of(context).positive,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _metric(
+                              context,
+                              s.expense,
+                              hidden ? '••••' : widget.money(widget.expense),
+                              GlassScope.of(context).negative,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                AccountSectionTitle(s.balanceHistory),
+                GlassPanel(
+                  light: true,
+                  child: BalanceHistoryChart(
+                    points: widget.points,
+                    hidden: hidden,
+                    compact: true,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                AccountSectionTitle(s.accounts),
+                AccountGroup(
+                  children: [
+                    for (final row in widget.accounts)
+                      AccountCell(
+                        title: row['name'] as String? ?? '',
+                        subtitle: row['kind'] as String?,
+                        glyph: 'gaebcabc89',
+                        tint: const Color(0xFF8DBEFF),
+                        value: hidden
+                            ? '••••'
+                            : widget.money(row['balance'] as int? ?? 0),
+                        onTap: widget.onSelectAccount == null
+                            ? null
+                            : () {
+                                widget.onSelectAccount!(row['id'] as int);
+                                Navigator.maybePop(context);
+                              },
+                        trailing: row['id'] == widget.selectedAccountId
+                            ? const Icon(
+                                Icons.check_circle_outline,
+                                size: 18,
+                                color: Color(0xFF8DBEFF),
+                              )
+                            : null,
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _metric(
+    BuildContext context,
+    String label,
+    String value,
+    Color tint,
+  ) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    decoration: BoxDecoration(
+      color: tint.withValues(alpha: .08),
+      borderRadius: BorderRadius.circular(15),
+      border: Border.all(color: Colors.white.withValues(alpha: .05)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: accountText(
+            11.5,
+            family: 'Inter',
+            color: accountMutedColor(context),
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: accountText(14, weight: FontWeight.w600, color: tint),
+        ),
+      ],
+    ),
+  );
 }

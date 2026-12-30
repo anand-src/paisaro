@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:paisaro/app/design.dart';
 import 'package:paisaro/app/flows.dart';
 import 'package:paisaro/l10n/app_localizations.dart';
+import 'package:paisaro_glass/paisaro_glass.dart';
 
 void main() {
   for (final locale in ['en', 'hi']) {
@@ -44,15 +45,20 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          final menu = find.byType(PopupMenuButton<String>);
-          final amount = find.byType(MoneyText);
+          final menu = find.byIcon(Icons.more_horiz);
+          final amount = find.byType(GlassAmount);
           expect(
             tester.getRect(menu).overlaps(tester.getRect(amount)),
             isFalse,
           );
           await tester.tap(menu);
           await tester.pumpAndSettle();
-          expect(find.byType(PopupMenuItem<String>), findsNWidgets(3));
+          final l10n = AppLocalizations.of(
+            tester.element(find.byType(TransactionDetailsSheet)),
+          );
+          expect(find.text(l10n.edit), findsWidgets);
+          expect(find.text(l10n.duplicate), findsOneWidget);
+          expect(find.text(l10n.deleteTransaction), findsWidgets);
           expect(tester.takeException(), isNull);
         },
       );

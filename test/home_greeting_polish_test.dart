@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paisaro/core/database.dart';
+import 'package:paisaro/l10n/app_localizations.dart';
 import 'package:paisaro/l10n/home_greeting.dart';
 import 'package:paisaro/main.dart';
 
@@ -58,7 +59,7 @@ void main() {
   for (final locale in ['en', 'hi']) {
     for (final dark in [false, true]) {
       testWidgets(
-        'Home greeting updates saved profile at 320dp, 2x, $locale dark=$dark',
+        'Home header stays intact at 320dp, 2x, $locale dark=$dark',
         (tester) async {
           tester.view.physicalSize = const Size(320, 1000);
           tester.view.devicePixelRatio = 1;
@@ -78,25 +79,12 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          final greeting = find.byKey(const ValueKey('home-greeting'));
-          expect(greeting, findsOneWidget);
-          expect(tester.widget<Text>(greeting).data, isNot(contains(',')));
-          await db.setting('profile_name', '  Asha  ');
-          final dynamic state = tester.state(find.byType(Book));
-          await state.load();
-          await tester.pumpAndSettle();
-          expect(tester.widget<Text>(greeting).data, endsWith(', Asha'));
-          await db.setting(
-            'profile_name',
-            'A very long profile name for narrow screens',
-          );
-          await state.load();
-          await tester.pumpAndSettle();
-          expect(tester.widget<Text>(greeting).maxLines, 2);
-          expect(
-            tester.widget<Text>(greeting).data,
-            contains('A very long profile name'),
-          );
+          // The greeting was replaced by the Paisaro brand header; the
+          // responsive guarantee (no overflow at 320 dp / 2x) still applies.
+          final s = AppLocalizations.of(tester.element(find.text('Paisaro')));
+          expect(find.text('Paisaro'), findsOneWidget);
+          expect(find.byTooltip(s.editProfile), findsOneWidget);
+          expect(find.byTooltip(s.settings), findsOneWidget);
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox.shrink());
         },

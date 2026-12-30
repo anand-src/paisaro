@@ -10,6 +10,8 @@ import android.app.Activity
 import android.content.Intent
 import java.io.ByteArrayOutputStream
 
+private class DocumentTooLarge : java.io.IOException()
+
 class MainActivity : FlutterFragmentActivity() {
     private data class PendingSave(val bytes: ByteArray, val result: MethodChannel.Result)
     private var pendingSave: PendingSave? = null
@@ -110,6 +112,8 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                 } else if (call.method == "readDocument") {
                     val raw = call.argument<String>("uri")
+                    val maxBytes = (call.argument<Int>("maxBytes") ?: 64 * 1024 * 1024)
+                        .coerceIn(1, 64 * 1024 * 1024)
                     if (raw == null || Uri.parse(raw).scheme != "content") {
                         result.error("invalid_uri", "Select a document again.", null)
                     } else {
@@ -122,13 +126,15 @@ class MainActivity : FlutterFragmentActivity() {
                                     while (true) {
                                         val count = input.read(buffer)
                                         if (count < 0) break
+                                        if (count > maxBytes - total) throw DocumentTooLarge()
                                         total += count
-                                        if (total > 64 * 1024 * 1024) throw java.io.IOException("Document too large")
                                         out.write(buffer, 0, count)
                                     }
                                     out.toByteArray()
                                 } ?: throw java.io.IOException("Document unavailable")
                                 runOnUiThread { result.success(bytes) }
+                            } catch (_: DocumentTooLarge) {
+                                runOnUiThread { result.error("document_size", "Document too large.", null) }
                             } catch (_: Exception) {
                                 runOnUiThread { result.error("document_read", "Unable to read the selected document.", null) }
                             }

@@ -73,10 +73,12 @@ void main() {
         (await db.rows('SELECT SUM(delta) n FROM entries')).single['n'],
         10000,
       );
-      final data = await decodeBackup(await encodeBackup(await snapshot(db)));
+      final data = await tester.runAsync(
+        () async => decodeBackup(await encodeBackup(await snapshot(db))),
+      );
       final restored = Ledger(NativeDatabase.memory());
       addTearDown(restored.close);
-      await restoreSnapshot(restored, data);
+      await tester.runAsync(() => restoreSnapshot(restored, data!));
       expect(
         (await restored.rows(
           "SELECT value FROM settings WHERE key='profile_email'",

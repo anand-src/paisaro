@@ -6,7 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:paisaro/core/database.dart';
 
 void main() {
-  test('measure ledger queries on disposable 1k/10k/50k datasets', () async {
+  test(
+    'measure ledger queries on disposable 1k/10k/50k datasets',
+    // The 50k dataset needs about 12 s alone; a parallel full-suite run can
+    // exceed the default 30 s without any assertion failing.
+    timeout: const Timeout(Duration(minutes: 2)),
+    () async {
     final results = <Map<String, Object>>[];
     for (final count in [1000, 10000, 50000]) {
       final db = Ledger(NativeDatabase.memory());
@@ -34,14 +39,16 @@ void main() {
       Future<void> measure(String name, Future<Object?> Function() work) async {
         await work(); // warm-up, not included
         final samples = <int>[];
-        for (var i = 0; i < 10; i++) {
+        for (var i = 0; i < 100; i++) {
           final watch = Stopwatch()..start();
           await work();
           watch.stop();
           samples.add(watch.elapsedMicroseconds);
         }
         samples.sort();
-        timings['${name}_median_ms'] = samples[5] / 1000;
+        timings['${name}_median_ms'] = samples[49] / 1000;
+        timings['${name}_p90_ms'] = samples[89] / 1000;
+        timings['${name}_p95_ms'] = samples[94] / 1000;
         timings['${name}_max_ms'] = samples.last / 1000;
       }
 
@@ -57,6 +64,13 @@ void main() {
       results.add({
         'transactions': count,
         'seed_ms': seed.elapsedMilliseconds,
+        'spending_plan': await db.query(
+          "EXPLAIN QUERY PLAN SELECT c.id,c.name,c.color,SUM(e.amount) spent FROM events e JOIN categories c ON e.category=c.id WHERE e.kind='expense' AND e.stamp>=? AND e.stamp<? GROUP BY c.id ORDER BY spent DESC,c.id",
+          [
+            DateTime(now.year, now.month).millisecondsSinceEpoch,
+            DateTime(now.year, now.month + 1).millisecondsSinceEpoch,
+          ],
+        ),
         ...timings,
       });
       await db.close();
@@ -66,7 +80,7 @@ void main() {
     await output.writeAsString(
       const JsonEncoder.withIndent('  ').convert({
         'environment':
-            'Windows Flutter test, in-memory SQLite, warm queries, 10 samples',
+            'Windows Flutter test, in-memory SQLite, warm queries, 100 samples',
         'measured_at': DateTime.now().toIso8601String(),
         'scope':
             'SQL timings only; not native scrolling FPS or disk performance',

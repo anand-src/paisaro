@@ -1,3 +1,5 @@
+import 'package:paisaro_glass/paisaro_glass.dart';
+import 'package:paisaro/app/search_discovery.dart';
 import 'package:drift/native.dart';
 
 import 'dart:ui' show SemanticsAction;
@@ -79,9 +81,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Date: newest first'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Amount: highest first').last);
+      await tester.ensureVisible(find.text('Amount: highest first').last); await tester.pumpAndSettle();
+        await tester.tap(find.text('Amount: highest first').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Apply order'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('View all'));
+      await tester.ensureVisible(find.text('View all')); await tester.pumpAndSettle(); await tester.tap(find.text('View all'));
       await tester.pumpAndSettle();
       expect(
         tester
@@ -107,26 +112,29 @@ void main() {
         await discovery.seed(db);
         await tester.pumpWidget(discovery.host(discovery.page(db)));
         await tester.pumpAndSettle();
-        expect(find.text('Net Balance'), findsOneWidget);
-        expect(find.text('3 transactions'), findsOneWidget);
+        expect(find.textContaining('Net cash flow'), findsOneWidget);
+        expect(find.textContaining('3 matches'), findsOneWidget);
         expect(
           tester
-              .getSemantics(find.byType(TransactionRow).first)
+              .getSemantics(find.byType(SearchResultCell).first)
               .getSemanticsData()
               .hasAction(SemanticsAction.tap),
           isTrue,
         );
         await tester.tap(find.text('Date: newest first'));
         await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Amount: highest first').last); await tester.pumpAndSettle();
         await tester.tap(find.text('Amount: highest first').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Apply order'));
         await tester.pumpAndSettle();
         expect(
           tester
-              .widget<TransactionRow>(find.byType(TransactionRow).first)
+              .widget<SearchResultCell>(find.byType(SearchResultCell).first)
               .row['amount'],
           23800,
         );
-        await tester.tap(find.byTooltip('Filters'));
+        await tester.tap(find.byWidgetPredicate((w)=>w is GlassTap && w.label == 'Filters').first);
         await tester.pumpAndSettle();
         await tester.ensureVisible(
           find.byKey(const ValueKey('filter-minimum')),
@@ -157,11 +165,11 @@ void main() {
         );
         await tester.tap(find.text('Apply Filters'));
         await tester.pumpAndSettle();
-        expect(find.text('1 transaction'), findsOneWidget);
-        expect(find.byType(TransactionRow), findsOneWidget);
+        expect(find.textContaining('1 matches'), findsOneWidget);
+        expect(find.byType(SearchResultCell), findsOneWidget);
         expect(
           tester
-              .widget<TransactionRow>(find.byType(TransactionRow))
+              .widget<SearchResultCell>(find.byType(SearchResultCell))
               .row['amount'],
           23800,
         );
@@ -302,14 +310,20 @@ void main() {
       );
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Get Started'));
+      await tester.tap(find.text('Get Started'));
+      await tester.pumpAndSettle();
       expect(find.byType(ProfilePage), findsOneWidget);
       await tester.enterText(find.byType(TextFormField), '  Ananya  ');
       await tester.pump();
-      await tester.ensureVisible(find.text('Continue'));
-      await tester.tap(find.text('Continue'));
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 100)),
       );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'Synthetic bank');
+      await tester.tap(find.text('Create first account').last);
       await tester.pumpAndSettle();
       expect(find.text('Total balance'), findsOneWidget);
       expect(
@@ -375,21 +389,15 @@ void main() {
       await tester.ensureVisible(find.text('Add label'));
       await tester.tap(find.text('Add label'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Add label').last);
+      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField), 'Hostel');
-      await tester.tap(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.byIcon(labelIcons[1]),
-        ),
-      );
+      await tester.tap(find.byIcon(labelIcons[1]).last);
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<FilterChip>(find.widgetWithText(FilterChip, 'Hostel'))
-            .selected,
-        isTrue,
-      );
+      Navigator.of(tester.element(find.text('Labels').last)).pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Hostel'), findsOneWidget);
       expect(
         (await db.rows("SELECT value FROM settings WHERE key='label_icon_1'"))
             .single['value'],

@@ -169,17 +169,12 @@ void main() {
                   .copyWith(textScaler: const TextScaler.linear(2)),
               child: child!,
             ),
-            home: PinPanel(
-              length: 4,
-              onDigit: (_) {},
-              onDelete: () {},
-              onUnlock: () {},
-            ),
+            home: PinPanel(value: '1234', onChanged: (_) {}, onUnlock: () {}),
           ),
         );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        expect(find.byType(TextField), findsNothing);
+        expect(find.byKey(const ValueKey('pin-field')), findsOneWidget);
       });
     }
   }

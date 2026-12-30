@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:paisaro_glass/paisaro_glass.dart';
 
 import '../core/database.dart';
 import '../core/money.dart';
@@ -6,6 +7,7 @@ import '../l10n/app_localizations.dart';
 import 'overview.dart';
 import 'design.dart';
 import 'labels.dart';
+import 'label_editor.dart' show editFinanceGroup, GroupGlyph;
 
 class GroupsPage extends StatefulWidget {
   final Ledger db;
@@ -36,125 +38,42 @@ class _GroupsPageState extends State<GroupsPage> {
         ? 'SELECT * FROM labels ORDER BY name'
         : 'SELECT * FROM categories ORDER BY archived,kind,name',
   );
+  String kind = 'expense';
   Future<void> edit([Map<String, dynamic>? row]) async {
-    var name = row?['name'] as String? ?? '',
-        kind = row?['kind'] as String? ?? 'expense',
-        color = row?['color'] as int? ?? 0,
-        icon = row?['icon'] as int? ?? 0,
-        archived = row?['archived'] == 1,
-        busy = false;
-    String? error;
-    final saved = await showDialog<bool>(
+    final id = await editFinanceGroup(
+      context,
+      widget.db,
+      categoryKind: kind,
+      row: row,
+    );
+    if (id != null && mounted) {
+      setState(() {
+        records = load();
+      });
+    }
+  }
+
+  Future<void> remove(Map<String, dynamic> row) async {
+    final yes = await showDialog<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => AlertDialog(
-          title: Text(widget.labels ? s.labels : s.category),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  initialValue: name,
-                  decoration: InputDecoration(labelText: s.groupName),
-                  onChanged: (v) => name = v,
-                ),
-                if (!widget.labels) ...[
-                  DropdownButtonFormField<String>(
-                    initialValue: kind,
-                    items: [
-                      DropdownMenuItem(
-                        value: 'expense',
-                        child: Text(s.expense),
-                      ),
-                      DropdownMenuItem(value: 'income', child: Text(s.income)),
-                    ],
-                    onChanged: row == null ? (v) => set(() => kind = v!) : null,
-                  ),
-                  Wrap(
-                    children: [
-                      for (var i = 0; i < symbols.length; i++)
-                        IconButton(
-                          tooltip: [
-                            s.category,
-                            s.category0,
-                            s.category2,
-                            s.category1,
-                            s.category4,
-                          ][i],
-                          isSelected: icon == i,
-                          icon: Icon(symbols[i]),
-                          onPressed: () => set(() => icon = i),
-                        ),
-                    ],
-                  ),
-                  if (row != null)
-                    SwitchListTile(
-                      title: Text(s.archived),
-                      value: archived,
-                      onChanged: (v) => set(() => archived = v),
-                    ),
-                ],
-                Wrap(
-                  children: [
-                    for (var i = 0; i < palette.length; i++)
-                      IconButton(
-                        tooltip: [
-                          s.emerald,
-                          s.blue,
-                          s.berry,
-                          s.ochre,
-                          s.violet,
-                        ][i],
-                        icon: Icon(
-                          color == i ? Icons.check_circle : Icons.circle,
-                          color: palette[i],
-                        ),
-                        onPressed: () => set(() => color = i),
-                      ),
-                  ],
-                ),
-                if (error != null) Text(error!),
-              ],
-            ),
+      builder: (ctx) => AlertDialog(
+        title: Text(s.delete),
+        content: Text('${row['name']}\n\n${s.categoryArchiveHelp}'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(s.cancel),
           ),
-          actions: [
-            TextButton(
-              onPressed: busy ? null : () => Navigator.pop(ctx),
-              child: Text(s.cancel),
-            ),
-            FilledButton(
-              onPressed: busy
-                  ? null
-                  : () async {
-                      if (busy) return;
-                      set(() => busy = true);
-                      try {
-                        await widget.db.saveGroup(
-                          label: widget.labels,
-                          name: name,
-                          kind: kind,
-                          id: row?['id'],
-                          color: color,
-                          icon: icon,
-                          archived: archived,
-                        );
-                        if (ctx.mounted) Navigator.pop(ctx, true);
-                      } catch (_) {
-                        if (ctx.mounted) {
-                          set(() {
-                            busy = false;
-                            error = s.failed;
-                          });
-                        }
-                      }
-                    },
-              child: Text(s.save),
-            ),
-          ],
-        ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(s.delete),
+          ),
+        ],
       ),
     );
-    if (saved == true && mounted) {
+    if (yes != true) return;
+    await widget.db.removeCategory(row['id']);
+    if (mounted) {
       setState(() {
         records = load();
       });
@@ -162,95 +81,366 @@ class _GroupsPageState extends State<GroupsPage> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.labels
-      ? LabelsPage(
-          db: widget.db,
-          hidden: widget.hidden,
-          category: widget.category,
-        )
-      : Scaffold(
-          appBar: AppBar(title: Text(widget.labels ? s.labels : s.categories)),
-          floatingActionButton: FloatingActionButton(
-            tooltip: widget.labels ? s.addLabel : s.addCategory,
-            onPressed: edit,
-            child: const Icon(Icons.add),
-          ),
-          body: FutureBuilder(
-            future: records,
-            builder: (ctx, snap) {
-              if (snap.hasError) return Center(child: Text(s.failed));
-              if (!snap.hasData) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              final data = snap.data!;
-              if (data.isEmpty) {
-                return Center(
-                  child: EmptyState(
-                    icon: Icons.label_outline_rounded,
-                    title: widget.labels ? s.labels : s.categories,
-                    action: FilledButton.icon(
-                      onPressed: edit,
-                      icon: const Icon(Icons.add_rounded),
-                      label: Text(widget.labels ? s.addLabel : s.addCategory),
-                    ),
+  Widget build(BuildContext context) {
+    if (widget.labels) {
+      return LabelsPage(
+        db: widget.db,
+        hidden: widget.hidden,
+        category: widget.category,
+      );
+    }
+    final skin = GlassScope.of(context).skin;
+    Widget circle(String glyph, String label, VoidCallback? onTap) =>
+        SizedBox.square(
+          dimension: 48,
+          child: Center(
+            child: Tooltip(
+              message: label,
+              child: GlassTap(
+                label: label,
+                onTap: onTap,
+                child: GlassPanel(
+                  light: true,
+                  radius: 30,
+                  padding: EdgeInsets.zero,
+                  child: SizedBox.square(
+                    dimension: 41,
+                    child: Center(child: GlassGlyph(glyph, size: 20)),
                   ),
-                );
-              }
-              return ListView.separated(
-                padding: Brand.inset,
-                itemCount: data.length,
-                separatorBuilder: (_, _) =>
-                    const Divider(height: 1, indent: 56),
-                itemBuilder: (ctx, i) {
-                  final r = data[i];
-                  return ListTile(
-                    leading: Icon(
-                      widget.labels
-                          ? Icons.label_outline
-                          : categoryIconFor(
-                              r['name'],
-                              r['icon'],
-                              Theme.of(context).colorScheme,
-                            ),
-                      color: Brand.isDark(context)
-                          ? Color.lerp(palette[r['color']], Colors.white, .55)
-                          : palette[r['color']],
-                    ),
-                    title: Text(
-                      widget.labels ? r['name'] : widget.category(r['name']),
-                    ),
-                    subtitle: widget.labels
-                        ? null
-                        : Text(
-                            r['archived'] == 1
-                                ? s.archived
-                                : r['kind'] == 'expense'
-                                ? s.expense
-                                : s.income,
-                          ),
-                    onTap: () => widget.labels
-                        ? Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => LabelReport(
-                                db: widget.db,
-                                label: r,
-                                hidden: widget.hidden,
-                              ),
-                            ),
-                          )
-                        : edit(r),
-                    trailing: IconButton(
-                      tooltip: s.edit,
-                      onPressed: () => edit(r),
-                      icon: const Icon(Icons.edit_outlined),
-                    ),
-                  );
-                },
-              );
-            },
+                ),
+              ),
+            ),
           ),
         );
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: GlassCanvas(
+        child: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: SizedBox(
+                  height: 55,
+                  child: Row(
+                    children: [
+                      circle(
+                        'g7bd42deba',
+                        MaterialLocalizations.of(context).backButtonTooltip,
+                        () => Navigator.maybePop(context),
+                      ),
+                      Expanded(
+                        child: Text(
+                          s.categories,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: glassText(
+                            18,
+                            weight: FontWeight.w600,
+                            spacing: -0.55,
+                          ),
+                        ),
+                      ),
+                      circle('gfef0672f0', s.addCategory, edit),
+                    ],
+                  ),
+                ),
+              ),
+              Expanded(
+                child: FutureBuilder(
+                  future: records,
+                  builder: (ctx, snap) {
+                    if (snap.hasError) {
+                      return Center(
+                        child: FilledButton(
+                          onPressed: () => setState(() {
+                            records = load();
+                          }),
+                          child: Text(s.retry),
+                        ),
+                      );
+                    }
+                    if (!snap.hasData) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    final all = snap.data!;
+                    final kinds = [
+                      'expense',
+                      'income',
+                      if (all.any((r) => r['kind'] == 'transfer')) 'transfer',
+                    ];
+                    final rows = all.where((r) => r['kind'] == kind).toList();
+                    return Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                          child: _GroupsSegment(
+                            kinds: kinds,
+                            selected: kind,
+                            label: (value) => value == 'expense'
+                                ? s.expense
+                                : value == 'income'
+                                ? s.income
+                                : s.transfer,
+                            onChanged: (value) => setState(() => kind = value),
+                          ),
+                        ),
+                        Expanded(
+                          child: ListView(
+                            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  2,
+                                  22,
+                                  2,
+                                  10,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${kind == 'expense'
+                                            ? s.expense
+                                            : kind == 'income'
+                                            ? s.income
+                                            : s.transfer} ${s.categories}',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: glassText(
+                                          16,
+                                          weight: FontWeight.w600,
+                                          spacing: -0.45,
+                                        ),
+                                      ),
+                                    ),
+                                    GlassTap(
+                                      label: s.edit,
+                                      onTap: () => edit(),
+                                      child: Text(
+                                        s.edit,
+                                        style: glassText(
+                                          12.5,
+                                          weight: FontWeight.w500,
+                                          color: GlassScope.of(context).link,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (rows.isEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 32,
+                                  ),
+                                  child: EmptyState(
+                                    icon: Icons.category_outlined,
+                                    title: s.categories,
+                                    message: s.labelInfoHelp,
+                                  ),
+                                )
+                              else
+                                GlassPanel(
+                                  light: true,
+                                  radius: 23,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 3,
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      for (var i = 0; i < rows.length; i++) ...[
+                                        if (i > 0)
+                                          Divider(
+                                            height: 1,
+                                            indent: 49,
+                                            color: Colors.white.withValues(
+                                              alpha: 0.09,
+                                            ),
+                                          ),
+                                        Dismissible(
+                                          key: ValueKey(
+                                            'category-${rows[i]['id']}',
+                                          ),
+                                          direction: rows[i]['is_default'] == 0
+                                              ? DismissDirection.endToStart
+                                              : DismissDirection.none,
+                                          confirmDismiss: (_) async {
+                                            await remove(rows[i]);
+                                            return false;
+                                          },
+                                          background: Container(
+                                            alignment: Alignment.centerRight,
+                                            padding: const EdgeInsets.only(
+                                              right: 8,
+                                            ),
+                                            child: Icon(
+                                              Icons.delete_outline,
+                                              color: GlassScope.of(context)
+                                                  .secondaryInk,
+                                            ),
+                                          ),
+                                          child: GlassTap(
+                                            label: widget.category(
+                                              rows[i]['name'] as String,
+                                            ),
+                                            onTap: () => edit(rows[i]),
+                                            child: ConstrainedBox(
+                                              constraints: const BoxConstraints(
+                                                minHeight: 62,
+                                              ),
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      vertical: 7,
+                                                    ),
+                                                child: Row(
+                                                  children: [
+                                                    Container(
+                                                      width: 37,
+                                                      height: 37,
+                                                      decoration: BoxDecoration(
+                                                        color:
+                                                            (rows[i]['tint'] ==
+                                                                        null
+                                                                    ? palette[rows[i]['color']]
+                                                                    : Color(
+                                                                        rows[i]['tint'],
+                                                                      ))
+                                                                .withValues(
+                                                                  alpha: 0.09,
+                                                                ),
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              13,
+                                                            ),
+                                                        border: Border.all(
+                                                          color: Colors.white
+                                                              .withValues(
+                                                                alpha: 0.047,
+                                                              ),
+                                                        ),
+                                                      ),
+                                                      child: Center(
+                                                        child: GroupGlyph(
+                                                          artwork:
+                                                              rows[i]['artwork'],
+                                                          icon:
+                                                              rows[i]['symbol'] ==
+                                                                  null
+                                                              ? categoryIconFor(
+                                                                  rows[i]['name'],
+                                                                  rows[i]['icon'],
+                                                                  Theme.of(
+                                                                    ctx,
+                                                                  ).colorScheme,
+                                                                )
+                                                              : labelIcons[(rows[i]['symbol']
+                                                                        as int)
+                                                                    .clamp(
+                                                                      0,
+                                                                      labelIcons
+                                                                              .length -
+                                                                          1,
+                                                                    )],
+                                                          size: 20,
+                                                          color:
+                                                              rows[i]['tint'] ==
+                                                                  null
+                                                              ? palette[rows[i]['color']]
+                                                              : Color(
+                                                                  rows[i]['tint'],
+                                                                ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 12),
+                                                    Expanded(
+                                                      child: Text(
+                                                        widget.category(
+                                                          rows[i]['name']
+                                                              as String,
+                                                        ),
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: glassText(
+                                                          14,
+                                                          weight:
+                                                              FontWeight.w500,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    if (rows[i]['archived'] ==
+                                                        1) ...[
+                                                      Container(
+                                                        height: 22,
+                                                        padding:
+                                                            const EdgeInsets.symmetric(
+                                                              horizontal: 8,
+                                                            ),
+                                                        decoration: BoxDecoration(
+                                                          color: skin.accent
+                                                              .withValues(
+                                                                alpha: 0.18,
+                                                              ),
+                                                          borderRadius:
+                                                              BorderRadius.circular(
+                                                                50,
+                                                              ),
+                                                        ),
+                                                        child: Center(
+                                                          widthFactor: 1,
+                                                          child: Text(
+                                                            s.archived,
+                                                            style: glassText(
+                                                              10.5,
+                                                              weight: FontWeight
+                                                                  .w600,
+                                                              color:
+                                                                  GlassScope.of(
+                                                                    context,
+                                                                  ).link,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 6),
+                                                    ],
+                                                    GlassGlyph(
+                                                      'g869254026',
+                                                      size: 16,
+                                                      color: Colors.white
+                                                          .withValues(
+                                                            alpha: 0.576,
+                                                          ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class LabelReport extends StatefulWidget {
@@ -383,6 +573,84 @@ class _LabelReportState extends State<LabelReport> {
               );
             },
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GroupsSegment extends StatelessWidget {
+  const _GroupsSegment({
+    required this.kinds,
+    required this.selected,
+    required this.label,
+    required this.onChanged,
+  });
+  final List<String> kinds;
+  final String selected;
+  final String Function(String) label;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = GlassScope.of(context).skin;
+    return GlassPanel(
+      light: true,
+      radius: 27,
+      padding: const EdgeInsets.all(4),
+      child: Row(
+        children: [
+          for (var i = 0; i < kinds.length; i++) ...[
+            if (i > 0) const SizedBox(width: 2),
+            Expanded(
+              child: GlassTap(
+                label: label(kinds[i]),
+                selected: selected == kinds[i],
+                onTap: () => onChanged(kinds[i]),
+                child: Container(
+                  height: 38,
+                  alignment: Alignment.center,
+                  decoration: selected == kinds[i]
+                      ? BoxDecoration(
+                          borderRadius: BorderRadius.circular(24),
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              Color.alphaBlend(
+                                Colors.white.withValues(alpha: 0.3),
+                                skin.accent,
+                              ),
+                              skin.accent,
+                            ],
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: skin.accent.withValues(alpha: 0.17),
+                              blurRadius: 18,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        )
+                      : null,
+                  child: Text(
+                    label(kinds[i]),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: glassText(
+                      13,
+                      weight: FontWeight.w500,
+                      color: selected == kinds[i]
+                          ? Colors.white
+                          : GlassScope.of(context).light
+                          ? GlassScope.of(context).mutedInk
+                          : const Color(0xFFD0CBD2),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

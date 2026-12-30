@@ -35,6 +35,41 @@ class BalancePoint {
 }
 
 extension FinanceInsights on Ledger {
+  /// Current-month in/out for one account. Bank accounts use ledger entries so
+  /// linked UPI/debit instruments are included without double counting; an
+  /// instrument uses its own events because the ledger entry belongs to its
+  /// parent bank.
+  Future<(int, int)> accountCashFlow(
+    Map<String, dynamic> account,
+    DateTime now,
+  ) async {
+    final start = DateTime(now.year, now.month).millisecondsSinceEpoch;
+    final end = DateTime(now.year, now.month + 1).millisecondsSinceEpoch;
+    if (account['bank_id'] == null) {
+      final rows = await query(
+        "SELECT COALESCE(SUM(CASE WHEN v.kind='income' AND e.delta>0 THEN e.delta ELSE 0 END),0) inflow,COALESCE(SUM(CASE WHEN v.kind='expense' AND e.delta<0 THEN -e.delta ELSE 0 END),0) outflow FROM entries e JOIN events v ON v.id=e.event WHERE e.account=? AND v.kind IN ('income','expense') AND v.stamp>=? AND v.stamp<?",
+        [account['id'], start, end],
+      );
+      return (rows.first['inflow'] as int, rows.first['outflow'] as int);
+    }
+    final rows = await query(
+      "SELECT COALESCE(SUM(CASE WHEN v.kind='income' AND l.delta>0 THEN l.delta ELSE 0 END),0) inflow,COALESCE(SUM(CASE WHEN v.kind='expense' AND l.delta<0 THEN -l.delta ELSE 0 END),0) outflow FROM entries l JOIN events v ON v.id=l.event WHERE l.account=? AND (v.source=? OR v.destination=?) AND v.kind IN ('income','expense') AND v.stamp>=? AND v.stamp<?",
+      [account['bank_id'], account['id'], account['id'], start, end],
+    );
+    return (rows.first['inflow'] as int, rows.first['outflow'] as int);
+  }
+
+  Future<(int, int)> monthlyCashFlow(DateTime now) async {
+    final rows = await query(
+      "SELECT COALESCE(SUM(CASE WHEN kind='income' THEN amount ELSE 0 END),0) income,COALESCE(SUM(CASE WHEN kind='expense' THEN amount ELSE 0 END),0) expense FROM events WHERE stamp>=? AND stamp<?",
+      [
+        DateTime(now.year, now.month).millisecondsSinceEpoch,
+        DateTime(now.year, now.month + 1).millisecondsSinceEpoch,
+      ],
+    );
+    return (rows.single['income'] as int, rows.single['expense'] as int);
+  }
+
   /// Presentation-only queries. No record mutation and no floating point money.
   Future<HistoryResult> searchHistory(
     HistoryScope scope, {
@@ -99,7 +134,7 @@ extension FinanceInsights on Ledger {
       final rows = limit == 0
           ? <Map<String, dynamic>>[]
           : await query(
-              "SELECT e.*,a.name account,a.icon account_icon,d.name target,c.name title,c.icon category_icon,c.color category_color,(SELECT group_concat(t.name,' · ') FROM event_labels x JOIN labels t ON t.id=x.label WHERE x.event=e.id) label_names,(SELECT group_concat(t.name,'|') FROM event_labels x JOIN labels t ON t.id=x.label WHERE x.event=e.id) export_labels $joins ORDER BY $ordering LIMIT ?",
+              "SELECT e.*,a.name account,a.icon account_icon,d.name target,c.name title,c.icon category_icon,c.color category_color,c.symbol category_symbol,c.tint category_tint,c.artwork category_artwork,(SELECT group_concat(t.name,' · ') FROM event_labels x JOIN labels t ON t.id=x.label WHERE x.event=e.id) label_names,(SELECT group_concat(t.name,'|') FROM event_labels x JOIN labels t ON t.id=x.label WHERE x.event=e.id) export_labels $joins ORDER BY $ordering LIMIT ?",
               [...args, limit],
             );
       return HistoryResult(
@@ -122,12 +157,13 @@ extension FinanceInsights on Ledger {
 
   /// Same eligible asset scope as Home's total; linked instruments never double
   /// count their owner. Opening balances and transfers remain ledger entries.
-  Future<List<BalancePoint>> allAccountsBalanceHistory(DateTime month) =>
-      _balanceHistory(
-        month,
-        "l.account IN (SELECT id FROM accounts WHERE archived=0 AND included=1 AND bank_id IS NULL AND kind!='Credit')",
-        [],
-      );
+  Future<List<BalancePoint>> allAccountsBalanceHistory(
+    DateTime month,
+  ) => _balanceHistory(
+    month,
+    'l.account IN (SELECT a.id FROM accounts a WHERE ${Ledger.eligibleAsset})',
+    [],
+  );
 
   Future<List<BalancePoint>> _balanceHistory(
     DateTime month,

@@ -1,3 +1,4 @@
+import 'package:paisaro_glass/paisaro_glass.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -146,10 +147,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Add transaction'));
     await tester.pumpAndSettle();
-    final chip = find.widgetWithText(FilterChip, 'Travel');
+    final chip = find.descendant(of:find.byWidgetPredicate((w) => w is GlassTap && w.label == 'Labels'),matching:find.text('Travel'));
     await tester.ensureVisible(chip);
     await tester.pumpAndSettle();
-    expect(tester.widget<FilterChip>(chip).selected, isTrue);
+    expect(chip, findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

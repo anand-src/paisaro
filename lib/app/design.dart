@@ -1,10 +1,13 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+
 import 'package:flutter/services.dart';
+import 'package:paisaro_glass/paisaro_glass.dart';
 
 import '../l10n/app_localizations.dart';
 import 'glass_icon.dart';
+import 'group_appearance.dart';
 
 /// Central design tokens for Paisaro.
 ///
@@ -65,6 +68,21 @@ abstract final class Brand {
   static const balanceType = TextStyle(
     fontSize: 34,
     fontWeight: FontWeight.w700,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+
+  /// Money roles used across screens. Values match the existing rendering so
+  /// introducing them does not change the visual identity.
+  static const amountMetric = TextStyle(
+    fontSize: 20,
+    fontWeight: FontWeight.w700,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+  static const amountCard = TextStyle(
+    fontSize: 28,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -0.4,
+    height: 1.1,
     fontFeatures: [FontFeature.tabularFigures()],
   );
   static const cardRadius = 18.0;
@@ -129,29 +147,71 @@ abstract final class Brand {
   };
 
   // ------------------------------------------------------------------ theme
-  static ThemeData theme(Brightness brightness) {
+  static ThemeData theme(
+    Brightness brightness, {
+    GlassSkin skin = GlassSkin.ruby,
+  }) {
     final dark = brightness == Brightness.dark;
-    final bg = dark ? darkBackground : background;
-    final surf = dark ? darkSurface : surface;
+    final rubyLight = !dark && skin == GlassSkin.ruby;
+    final cobaltLight = !dark && skin == GlassSkin.cobalt;
+    final bg = dark
+        ? darkBackground
+        : rubyLight
+        ? const Color(0xfff7e8ec)
+        : cobaltLight
+        ? const Color(0xffe8f0fc)
+        : background;
+    final surf = dark
+        ? darkSurface
+        : rubyLight
+        ? const Color(0xfffbeff3)
+        : cobaltLight
+        ? const Color(0xfff2f7ff)
+        : surface;
+    final lightPrimary = rubyLight
+        ? const Color(0xffc21833)
+        : cobaltLight
+        ? const Color(0xff3554d6)
+        : primary;
+    final lightSelected = rubyLight
+        ? const Color(0xfffad0da)
+        : cobaltLight
+        ? const Color(0xffd9e6ff)
+        : selected;
+    final lightPrimaryDeep = rubyLight
+        ? const Color(0xff9f122b)
+        : cobaltLight
+        ? const Color(0xff243c9e)
+        : primaryDeep;
     final on = dark ? darkInk : ink;
     // The supplied #64748B is 4.41:1 on #F5F6FA. Use a near-identical
     // accessible foreground for body copy, retaining the supplied palette.
-    final muted = dark ? darkSecondary : const Color(0xFF627187);
-    final line = dark ? darkBorder : border;
-    final elevated = dark ? darkElevated : surface;
+    // Slightly deeper than #627187 so body copy keeps >=4.5:1 on the
+    // skin-tinted light canvas as well as on pure white.
+    final muted = dark ? darkSecondary : const Color(0xFF526175);
+    final line = dark
+        ? darkBorder
+        : rubyLight
+        ? const Color(0xFFE3B7C3)
+        : cobaltLight
+        ? const Color(0xFFBFD2F0)
+        : border;
+    // Elevated Material surfaces follow the skin tint too; pure white here
+    // made dialogs/cards/inputs wash the chosen theme out in light mode.
+    final elevated = dark ? darkElevated : surf;
     final scheme = ColorScheme(
       brightness: brightness,
-      primary: dark ? darkPrimary : primary,
+      primary: dark ? darkPrimary : lightPrimary,
       onPrimary: dark ? darkBackground : Colors.white,
-      primaryContainer: dark ? darkElevated : selected,
-      onPrimaryContainer: dark ? darkInk : primaryDeep,
-      secondary: dark ? darkPrimary : primary,
+      primaryContainer: dark ? darkElevated : lightSelected,
+      onPrimaryContainer: dark ? darkInk : lightPrimaryDeep,
+      secondary: dark ? darkPrimary : lightPrimary,
       onSecondary: dark ? darkBackground : Colors.white,
-      secondaryContainer: dark ? darkElevated : selected,
+      secondaryContainer: dark ? darkElevated : lightSelected,
       onSecondaryContainer: on,
       tertiary: transfer,
       onTertiary: Colors.white,
-      error: dark ? darkExpense : const Color(0xFFD72525),
+      error: dark ? darkExpense : const Color(0xFFC91E1E),
       onError: dark ? const Color(0xFF3A0A0C) : Colors.white,
       surface: surf,
       onSurface: on,
@@ -163,7 +223,7 @@ abstract final class Brand {
       scrim: Colors.black,
       inverseSurface: on,
       onInverseSurface: surf,
-      inversePrimary: accent,
+      inversePrimary: dark ? accent : lightPrimary,
     );
 
     final text = _textTheme(on).apply(bodyColor: on, displayColor: on);
@@ -172,7 +232,7 @@ abstract final class Brand {
       useMaterial3: true,
       colorScheme: scheme,
       brightness: brightness,
-      scaffoldBackgroundColor: bg,
+      scaffoldBackgroundColor: dark ? Colors.transparent : bg,
       canvasColor: bg,
       fontFamily: 'Inter',
       fontFamilyFallback: const ['NotoSansDevanagari'],
@@ -182,22 +242,22 @@ abstract final class Brand {
       splashFactory: InkSparkle.splashFactory,
       extensions: [
         PaisaroColors(
-          income: dark ? darkIncome : const Color(0xFF158149),
-          expense: dark ? darkExpense : const Color(0xFFD72525),
+          income: dark ? darkIncome : const Color(0xFF127745),
+          expense: dark ? darkExpense : const Color(0xFFC91E1E),
           transfer: dark ? darkTransfer : transfer,
           warning: dark ? darkWarning : const Color(0xFF895B16),
           muted: muted,
           border: line,
           surface: surf,
           elevated: elevated,
-          hero: dark ? darkElevated : primaryDeep,
+          hero: dark ? darkElevated : lightPrimaryDeep,
           onHero: Colors.white,
-          accent: accent,
+          accent: dark ? accent : lightPrimary,
         ),
       ],
       appBarTheme: AppBarTheme(
         systemOverlayStyle: systemBars(brightness),
-        backgroundColor: bg,
+        backgroundColor: dark ? Colors.transparent : bg,
         foregroundColor: on,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -226,7 +286,7 @@ abstract final class Brand {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           minimumSize: const Size(48, 56),
-          backgroundColor: dark ? darkPrimary : primary,
+          backgroundColor: dark ? darkPrimary : lightPrimary,
           foregroundColor: dark ? darkBackground : Colors.white,
           disabledBackgroundColor: line,
           disabledForegroundColor: muted,
@@ -260,8 +320,8 @@ abstract final class Brand {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: dark ? accent : primary,
-          minimumSize: const Size(44, 44),
+          foregroundColor: dark ? accent : lightPrimary,
+          minimumSize: const Size(48, 48),
           textStyle: const TextStyle(
             fontFamily: 'Inter',
             fontFamilyFallback: ['NotoSansDevanagari'],
@@ -281,13 +341,13 @@ abstract final class Brand {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: dark ? darkElevated : surface,
+        fillColor: dark ? darkElevated : surf,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 16,
         ),
         labelStyle: TextStyle(color: muted, fontSize: 14),
-        floatingLabelStyle: TextStyle(color: dark ? accent : primary),
+        floatingLabelStyle: TextStyle(color: dark ? accent : lightPrimary),
         hintStyle: TextStyle(color: muted, fontSize: 14),
         prefixIconColor: muted,
         suffixIconColor: muted,
@@ -305,7 +365,10 @@ abstract final class Brand {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusMd),
-          borderSide: BorderSide(color: dark ? accent : primary, width: 1.6),
+          borderSide: BorderSide(
+            color: dark ? accent : lightPrimary,
+            width: 1.6,
+          ),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusMd),
@@ -330,11 +393,16 @@ abstract final class Brand {
         showCheckmark: false,
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: surf,
+        backgroundColor: dark ? const Color(0xF20B0D17) : surf,
         surfaceTintColor: Colors.transparent,
         insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusXl),
+          side: BorderSide(
+            color: dark
+                ? Colors.white.withValues(alpha: .14)
+                : Colors.transparent,
+          ),
         ),
         titleTextStyle: TextStyle(
           fontFamily: 'Inter',
@@ -353,9 +421,9 @@ abstract final class Brand {
         ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: surf,
+        backgroundColor: dark ? const Color(0xF20B0D17) : surf,
         surfaceTintColor: Colors.transparent,
-        modalBackgroundColor: surf,
+        modalBackgroundColor: dark ? const Color(0xF20B0D17) : surf,
         showDragHandle: true,
         dragHandleColor: line,
         shape: const RoundedRectangleBorder(
@@ -363,12 +431,25 @@ abstract final class Brand {
         ),
         constraints: const BoxConstraints(maxWidth: 640),
       ),
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: dark ? const Color(0xF20B0D17) : surf,
+        headerBackgroundColor: dark
+            ? const Color(0x33101018)
+            : lightPrimaryDeep,
+        headerForegroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(23)),
+      ),
+      timePickerTheme: TimePickerThemeData(
+        backgroundColor: dark ? const Color(0xF20B0D17) : surf,
+        dialBackgroundColor: dark ? const Color(0x22101018) : null,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(23)),
+      ),
       navigationBarTheme: NavigationBarThemeData(
         height: 72,
         elevation: 0,
         backgroundColor: surf,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: dark ? darkElevated : selected,
+        indicatorColor: dark ? darkElevated : lightSelected,
         indicatorShape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusSm),
         ),
@@ -377,7 +458,7 @@ abstract final class Brand {
           (states) => IconThemeData(
             size: 23,
             color: states.contains(WidgetState.selected)
-                ? (dark ? accent : primaryDeep)
+                ? (dark ? accent : lightPrimaryDeep)
                 : muted,
           ),
         ),
@@ -390,28 +471,33 @@ abstract final class Brand {
                 ? FontWeight.w800
                 : FontWeight.w600,
             color: states.contains(WidgetState.selected)
-                ? (dark ? accent : primaryDeep)
+                ? (dark ? accent : lightPrimaryDeep)
                 : muted,
           ),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: dark ? darkElevated : primaryDeep,
+        backgroundColor: dark ? const Color(0xF21A1420) : lightPrimaryDeep,
         contentTextStyle: const TextStyle(
           color: Colors.white,
           fontWeight: FontWeight.w600,
           fontSize: 14,
         ),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(radiusMd),
+          borderRadius: BorderRadius.circular(dark ? 24 : radiusMd),
+          side: BorderSide(
+            color: dark
+                ? Colors.white.withValues(alpha: .14)
+                : Colors.transparent,
+          ),
         ),
         insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       ),
       dividerTheme: DividerThemeData(color: line, thickness: 1, space: 1),
       listTileTheme: ListTileThemeData(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        iconColor: dark ? accent : primary,
+        iconColor: dark ? accent : lightPrimary,
         minVerticalPadding: 10,
         titleTextStyle: TextStyle(
           fontFamily: 'Inter',
@@ -440,7 +526,7 @@ abstract final class Brand {
         ),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: dark ? accent : primary,
+        color: dark ? accent : lightPrimary,
         linearTrackColor: line,
         circularTrackColor: line,
       ),
@@ -459,7 +545,7 @@ abstract final class Brand {
       ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
-          color: dark ? darkElevated : primaryDeep,
+          color: dark ? darkElevated : lightPrimaryDeep,
           borderRadius: BorderRadius.circular(8),
         ),
         textStyle: const TextStyle(
@@ -657,10 +743,12 @@ class AsyncContentPlaceholder extends StatelessWidget {
     required this.child,
     this.failed = false,
     required this.onRetry,
+    this.semanticLabel,
   });
   final Widget child;
   final bool failed;
   final VoidCallback onRetry;
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -694,7 +782,7 @@ class AsyncContentPlaceholder extends StatelessWidget {
                   ),
                 )
               : Semantics(
-                  label: s.searchTransactions,
+                  label: semanticLabel ?? s.searchTransactions,
                   liveRegion: true,
                   child: ExcludeSemantics(
                     child: LayoutBuilder(
@@ -949,12 +1037,15 @@ class Panel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Brand.colors(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final content = Padding(padding: padding, child: child);
     return Material(
-      color: color ?? c.surface,
+      color: color ?? (dark ? const Color(0x66101524) : c.surface),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(radius),
-        side: BorderSide(color: c.border),
+        borderRadius: BorderRadius.circular(dark ? 23 : radius),
+        side: BorderSide(
+          color: dark ? Colors.white.withValues(alpha: .14) : c.border,
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: onTap == null ? content : InkWell(onTap: onTap, child: content),
@@ -1054,18 +1145,32 @@ class CategoryGlyph extends StatelessWidget {
   final double size;
   final IconData? iconOverride;
   final Color? tintOverride;
+  final String? artwork;
+  final int? symbol;
   const CategoryGlyph(
     this.category, {
     super.key,
     this.size = 40,
     this.iconOverride,
     this.tintOverride,
+    this.artwork,
+    this.symbol,
   });
 
   @override
   Widget build(BuildContext context) {
     final style = categoryStyle(category, Theme.of(context).colorScheme);
     final tint = tintOverride ?? style.tint;
+    if (artwork != null || symbol != null) {
+      return GroupGlyph(
+        artwork: artwork,
+        icon: symbol == null
+            ? (iconOverride ?? style.icon)
+            : labelIcons[symbol!.clamp(0, labelIcons.length - 1)],
+        color: tint,
+        size: size,
+      );
+    }
     return GlassIcon(iconOverride ?? style.icon, size: size, tint: tint);
   }
 }
@@ -1229,6 +1334,11 @@ class AccountCardView extends StatelessWidget {
   final bool preferred;
   final bool sharedBalance;
   final VoidCallback? onTap;
+
+  /// Overrides the credit figure's label ("Outstanding balance" by default),
+  /// e.g. "Credit balance" when a card has been overpaid.
+  final String? outstandingLabel;
+
   const AccountCardView({
     super.key,
     required this.name,
@@ -1250,6 +1360,7 @@ class AccountCardView extends StatelessWidget {
     this.holder = '',
     this.lastFour = '',
     this.accent = 0,
+    this.outstandingLabel,
   });
 
   static const _cardColors = [
@@ -1278,7 +1389,7 @@ class AccountCardView extends StatelessWidget {
       button: onTap != null,
       label:
           '$name, $typeLabel, ${isCredit
-              ? s.outstanding
+              ? (outstandingLabel ?? s.outstanding)
               : sharedBalance
               ? s.sharedBankBalance
               : s.availableBalance} $shown',
@@ -1368,7 +1479,8 @@ class AccountCardView extends StatelessWidget {
                                     children: [
                                       Text(
                                         isCredit
-                                            ? s.outstanding
+                                            ? (outstandingLabel ??
+                                                  s.outstanding)
                                             : sharedBalance
                                             ? s.sharedBankBalance
                                             : s.availableBalance,
@@ -1432,7 +1544,7 @@ class AccountCardView extends StatelessWidget {
                             const Spacer(),
                             Text(
                               isCredit
-                                  ? s.outstanding
+                                  ? (outstandingLabel ?? s.outstanding)
                                   : sharedBalance
                                   ? s.sharedBankBalance
                                   : s.availableBalance,
@@ -1558,35 +1670,37 @@ class EmptyState extends StatelessWidget {
     final c = Brand.colors(context);
     return Padding(
       padding: padding,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 54,
-            height: 54,
-            decoration: BoxDecoration(
-              color: c.elevated,
-              shape: BoxShape.circle,
-              border: Border.all(color: c.border),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 54,
+              height: 54,
+              decoration: BoxDecoration(
+                color: c.elevated,
+                shape: BoxShape.circle,
+                border: Border.all(color: c.border),
+              ),
+              child: Icon(icon, size: 25, color: c.muted),
             ),
-            child: Icon(icon, size: 25, color: c.muted),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-          ),
-          if (message != null) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: 12),
             Text(
-              message!,
+              title,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12.5, color: c.muted, height: 1.4),
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
             ),
+            if (message != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                message!,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12.5, color: c.muted, height: 1.4),
+              ),
+            ],
+            if (action != null) ...[const SizedBox(height: 14), action!],
           ],
-          if (action != null) ...[const SizedBox(height: 14), action!],
-        ],
+        ),
       ),
     );
   }
@@ -1643,17 +1757,21 @@ Future<T?> showPaisaroSheet<T>({
   required WidgetBuilder builder,
   bool isScrollControlled = true,
   bool useSafeArea = true,
+  bool dragHandle = true,
+  Color? backgroundColor,
+  ShapeBorder? shape,
 }) => showModalBottomSheet<T>(
   context: context,
   isScrollControlled: isScrollControlled,
   useSafeArea: useSafeArea,
-  showDragHandle: true,
+  showDragHandle: dragHandle,
+  shape: shape,
   sheetAnimationStyle: AnimationStyle(
     duration: Brand.motion(context, const Duration(milliseconds: 280)),
     reverseDuration: Brand.motion(context, Brand.normal),
   ),
-  backgroundColor: Theme.of(context).colorScheme.surface,
-  builder: builder,
+  backgroundColor: backgroundColor ?? Theme.of(context).colorScheme.surface,
+  builder: (ctx) => GlassInk(child: builder(ctx)),
 );
 
 /// Rounded tooltip-like icon container used by quick actions.
@@ -1691,6 +1809,9 @@ class QuickAction extends StatelessWidget {
                 maxLines: 2,
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
+                // Capped so a word does not split ("Budget s") at 200 % text.
+                textScaler: MediaQuery.textScalerOf(context)
+                    .clamp(maxScaleFactor: 1.35),
                 style: Theme.of(context).textTheme.labelMedium
                     ?.copyWith(height: 1.2, color: c.muted),
               ),
@@ -1758,3 +1879,19 @@ class FullScreenMessage extends StatelessWidget {
 /// Number of grid columns that keeps cards readable while filling width.
 int responsiveColumns(double width, {double min = 106}) =>
     math.max(2, (width / min).floor());
+
+/// Caps page content on tablets, foldables and desktop windows while leaving
+/// the phone layout untouched (below [max] this is a no-op).
+class PageWidth extends StatelessWidget {
+  const PageWidth({super.key, required this.child});
+  final Widget child;
+  static const double max = 720;
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: max),
+      child: child,
+    ),
+  );
+}

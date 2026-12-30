@@ -674,6 +674,12 @@ abstract class AppLocalizations {
   /// **'Outstanding balance'**
   String get outstanding;
 
+  /// No description provided for @cardCredit.
+  ///
+  /// In en, this message translates to:
+  /// **'Credit balance'**
+  String get cardCredit;
+
   /// No description provided for @availableCredit.
   ///
   /// In en, this message translates to:
@@ -841,6 +847,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'EMI & loans'**
   String get loans;
+
+  /// No description provided for @addLoan.
+  ///
+  /// In en, this message translates to:
+  /// **'Add loan'**
+  String get addLoan;
 
   /// No description provided for @lender.
   ///
@@ -1233,6 +1245,18 @@ abstract class AppLocalizations {
   /// **'Toggle amounts'**
   String get toggleAmounts;
 
+  /// No description provided for @showAmounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Show amounts'**
+  String get showAmounts;
+
+  /// No description provided for @hideAmounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide amounts'**
+  String get hideAmounts;
+
   /// No description provided for @thisMonth.
   ///
   /// In en, this message translates to:
@@ -1388,6 +1412,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unable to save this change. Check the record and try again.'**
   String get failed;
+
+  /// No description provided for @loadFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load your data'**
+  String get loadFailedTitle;
+
+  /// No description provided for @loadFailedHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Your ledger is safe on this device. Try again, and if it keeps happening, restart the app.'**
+  String get loadFailedHelp;
+
+  /// No description provided for @schemaTooNewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Update Paisaro to open this ledger'**
+  String get schemaTooNewTitle;
+
+  /// No description provided for @schemaTooNewHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'This data was saved by a newer version of the app. Your ledger is safe; update Paisaro and try again.'**
+  String get schemaTooNewHelp;
 
   /// No description provided for @history.
   ///
@@ -1614,8 +1662,26 @@ abstract class AppLocalizations {
   /// No description provided for @privacyBody.
   ///
   /// In en, this message translates to:
-  /// **'Paisaro stores all of your data in a private SQLite database on this device. The app has no internet permission and does not send data anywhere. There is no account, no cloud sync and no analytics. Notifications are generated locally. Backups are only created when you export them, and encrypted backups use AES-256-GCM with a key derived from your password. Your password is never stored. If you uninstall the app, Android removes its private data, so keep an external backup.'**
+  /// **'Paisaro stores your financial records and profile on this device. The Android release has no internet permission, cloud sync or analytics. Reminders run locally. The optional app lock protects access to the screen. It does not encrypt the SQLite database.\n\nBefore restoring data, Paisaro can create a private encrypted recovery copy. Exported backups are encrypted only when you choose a password. CSV files and unprotected backups are readable by anyone with access to them. Erasing the app data or uninstalling does not remove external exports.\n\nhttps://paisaro-website.vercel.app/\npaisaro.support@gmail.com'**
   String get privacyBody;
+
+  /// No description provided for @csvTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Split this CSV into smaller files with the same headers. Use up to 16 MB, 100,000 rows, 128 columns and 1 million cells per file.'**
+  String get csvTooLarge;
+
+  /// No description provided for @csvEncodingError.
+  ///
+  /// In en, this message translates to:
+  /// **'Save the file as CSV UTF-8 and try again.'**
+  String get csvEncodingError;
+
+  /// No description provided for @backupTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a Paisaro backup up to 64 MB.'**
+  String get backupTooLarge;
 
   /// No description provided for @termsBody.
   ///
@@ -2256,7 +2322,7 @@ abstract class AppLocalizations {
   /// No description provided for @minutes.
   ///
   /// In en, this message translates to:
-  /// **'minutes'**
+  /// **'Minutes'**
   String get minutes;
 
   /// No description provided for @lockNow.
@@ -2544,19 +2610,19 @@ abstract class AppLocalizations {
   /// No description provided for @saveExpense.
   ///
   /// In en, this message translates to:
-  /// **'Save Expense'**
+  /// **'Save expense'**
   String get saveExpense;
 
   /// No description provided for @saveIncome.
   ///
   /// In en, this message translates to:
-  /// **'Save Income'**
+  /// **'Save income'**
   String get saveIncome;
 
   /// No description provided for @saveTransfer.
   ///
   /// In en, this message translates to:
-  /// **'Save Transfer'**
+  /// **'Save transfer'**
   String get saveTransfer;
 
   /// No description provided for @enterValidAmount.
@@ -2966,6 +3032,786 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Group the loaded history by day, week, month or year. Load more reveals older records.'**
   String get labelGroupingHelp;
+
+  /// No description provided for @categoryArchiveHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Categories used by records or budgets will be archived to preserve their history.'**
+  String get categoryArchiveHelp;
+
+  /// No description provided for @groupImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose icon image'**
+  String get groupImage;
+
+  /// No description provided for @groupNameError.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a unique name of up to 80 characters.'**
+  String get groupNameError;
+
+  /// No description provided for @customColour.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom colour'**
+  String get customColour;
+
+  /// No description provided for @colourHue.
+  ///
+  /// In en, this message translates to:
+  /// **'Hue'**
+  String get colourHue;
+
+  /// No description provided for @colourSaturation.
+  ///
+  /// In en, this message translates to:
+  /// **'Saturation'**
+  String get colourSaturation;
+
+  /// No description provided for @colourBrightness.
+  ///
+  /// In en, this message translates to:
+  /// **'Brightness'**
+  String get colourBrightness;
+
+  /// No description provided for @glassColour.
+  ///
+  /// In en, this message translates to:
+  /// **'Glass colour'**
+  String get glassColour;
+
+  /// No description provided for @glassPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get glassPreview;
+
+  /// No description provided for @rubyBlack.
+  ///
+  /// In en, this message translates to:
+  /// **'Ruby Black'**
+  String get rubyBlack;
+
+  /// No description provided for @cobaltBlue.
+  ///
+  /// In en, this message translates to:
+  /// **'Cobalt Blue'**
+  String get cobaltBlue;
+
+  /// No description provided for @applyAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply appearance'**
+  String get applyAppearance;
+
+  /// No description provided for @reset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get reset;
+
+  /// No description provided for @done.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get done;
+
+  /// No description provided for @decimal.
+  ///
+  /// In en, this message translates to:
+  /// **'Decimal point'**
+  String get decimal;
+
+  /// No description provided for @addNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Add note'**
+  String get addNote;
+
+  /// No description provided for @amountInInr.
+  ///
+  /// In en, this message translates to:
+  /// **'Amount in INR'**
+  String get amountInInr;
+
+  /// No description provided for @fromAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid from'**
+  String get fromAccount;
+
+  /// No description provided for @toAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'To account'**
+  String get toAccount;
+
+  /// No description provided for @cashFlow.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash flow'**
+  String get cashFlow;
+
+  /// No description provided for @transactionDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Transaction details'**
+  String get transactionDetails;
+
+  /// No description provided for @editTransaction.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit transaction'**
+  String get editTransaction;
+
+  /// No description provided for @loanAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Loan amount'**
+  String get loanAmount;
+
+  /// No description provided for @annualRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Annual rate'**
+  String get annualRate;
+
+  /// No description provided for @monthsShort.
+  ///
+  /// In en, this message translates to:
+  /// **'months'**
+  String get monthsShort;
+
+  /// No description provided for @loanDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Loan details'**
+  String get loanDetails;
+
+  /// No description provided for @repaymentSplit.
+  ///
+  /// In en, this message translates to:
+  /// **'Repayment split'**
+  String get repaymentSplit;
+
+  /// No description provided for @estimateNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimate based on monthly reducing balance.'**
+  String get estimateNote;
+
+  /// No description provided for @estimatedEmi.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimated monthly EMI'**
+  String get estimatedEmi;
+
+  /// No description provided for @saveChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Save changes'**
+  String get saveChanges;
+
+  /// No description provided for @swapAccounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Swap accounts'**
+  String get swapAccounts;
+
+  /// No description provided for @transactionSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Transaction saved'**
+  String get transactionSaved;
+
+  /// No description provided for @recorded.
+  ///
+  /// In en, this message translates to:
+  /// **'recorded'**
+  String get recorded;
+
+  /// No description provided for @viewTransaction.
+  ///
+  /// In en, this message translates to:
+  /// **'View transaction'**
+  String get viewTransaction;
+
+  /// No description provided for @addAnother.
+  ///
+  /// In en, this message translates to:
+  /// **'Add another'**
+  String get addAnother;
+
+  /// No description provided for @backToHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to Home'**
+  String get backToHome;
+
+  /// No description provided for @chooseDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose date'**
+  String get chooseDate;
+
+  /// No description provided for @chooseTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose time'**
+  String get chooseTime;
+
+  /// No description provided for @setTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Set time'**
+  String get setTime;
+
+  /// No description provided for @saveNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Save note'**
+  String get saveNote;
+
+  /// No description provided for @currentBalance.
+  ///
+  /// In en, this message translates to:
+  /// **'Current balance'**
+  String get currentBalance;
+
+  /// No description provided for @balanceAfter.
+  ///
+  /// In en, this message translates to:
+  /// **'Balance after deletion'**
+  String get balanceAfter;
+
+  /// No description provided for @hours.
+  ///
+  /// In en, this message translates to:
+  /// **'Hours'**
+  String get hours;
+
+  /// No description provided for @loanScheduleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'EMI schedule'**
+  String get loanScheduleTitle;
+
+  /// No description provided for @loanPrincipalLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Principal left'**
+  String get loanPrincipalLeft;
+
+  /// No description provided for @loanOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Original loan'**
+  String get loanOriginal;
+
+  /// No description provided for @loanManage.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage loan'**
+  String get loanManage;
+
+  /// No description provided for @loanPaymentSchedule.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment schedule'**
+  String get loanPaymentSchedule;
+
+  /// No description provided for @loanEditFuture.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit future EMIs'**
+  String get loanEditFuture;
+
+  /// No description provided for @loanAdjustUpcoming.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjust upcoming payments'**
+  String get loanAdjustUpcoming;
+
+  /// No description provided for @loanInstalmentsLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'instalments left'**
+  String get loanInstalmentsLeft;
+
+  /// No description provided for @loanRecordedPayments.
+  ///
+  /// In en, this message translates to:
+  /// **'recorded payments'**
+  String get loanRecordedPayments;
+
+  /// No description provided for @loanRecordPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Record payment'**
+  String get loanRecordPayment;
+
+  /// No description provided for @loanPaidWord.
+  ///
+  /// In en, this message translates to:
+  /// **'paid'**
+  String get loanPaidWord;
+
+  /// No description provided for @loanDueOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Due on the'**
+  String get loanDueOn;
+
+  /// No description provided for @loanNextPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Next payment'**
+  String get loanNextPayment;
+
+  /// No description provided for @loanStartedBefore.
+  ///
+  /// In en, this message translates to:
+  /// **'Started before today'**
+  String get loanStartedBefore;
+
+  /// No description provided for @loanUseFixed.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a fixed payment amount'**
+  String get loanUseFixed;
+
+  /// No description provided for @loanMonthlyInstalment.
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly instalment'**
+  String get loanMonthlyInstalment;
+
+  /// No description provided for @loanUseCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Use custom EMI'**
+  String get loanUseCustom;
+
+  /// No description provided for @loanRevisedPlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Revised plan'**
+  String get loanRevisedPlan;
+
+  /// No description provided for @loanInterestRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Interest rate'**
+  String get loanInterestRate;
+
+  /// No description provided for @loanInstalments.
+  ///
+  /// In en, this message translates to:
+  /// **'Instalments'**
+  String get loanInstalments;
+
+  /// No description provided for @loanLastPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Last payment'**
+  String get loanLastPayment;
+
+  /// No description provided for @loanUseThisAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this amount'**
+  String get loanUseThisAmount;
+
+  /// No description provided for @loanCurrentEmi.
+  ///
+  /// In en, this message translates to:
+  /// **'Current EMI'**
+  String get loanCurrentEmi;
+
+  /// No description provided for @loanNewPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'New payment'**
+  String get loanNewPayment;
+
+  /// No description provided for @loanInstalmentAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Instalment amount'**
+  String get loanInstalmentAmount;
+
+  /// No description provided for @loanApplyTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply changes to'**
+  String get loanApplyTo;
+
+  /// No description provided for @loanThisOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'This instalment only'**
+  String get loanThisOnly;
+
+  /// No description provided for @loanAllFuture.
+  ///
+  /// In en, this message translates to:
+  /// **'All future instalments'**
+  String get loanAllFuture;
+
+  /// No description provided for @loanUpdatedSchedule.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated schedule'**
+  String get loanUpdatedSchedule;
+
+  /// No description provided for @loanNextInstalment.
+  ///
+  /// In en, this message translates to:
+  /// **'Next instalment'**
+  String get loanNextInstalment;
+
+  /// No description provided for @loanFollowing.
+  ///
+  /// In en, this message translates to:
+  /// **'Following'**
+  String get loanFollowing;
+
+  /// No description provided for @loanEach.
+  ///
+  /// In en, this message translates to:
+  /// **'each'**
+  String get loanEach;
+
+  /// No description provided for @loanFinalPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Final payment'**
+  String get loanFinalPayment;
+
+  /// No description provided for @loanCompletedStay.
+  ///
+  /// In en, this message translates to:
+  /// **'Your {count} completed payments stay unchanged.'**
+  String loanCompletedStay(int count);
+
+  /// No description provided for @loanRecordEmi.
+  ///
+  /// In en, this message translates to:
+  /// **'Record EMI'**
+  String get loanRecordEmi;
+
+  /// No description provided for @loanScheduledPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled payment'**
+  String get loanScheduledPayment;
+
+  /// No description provided for @loanPaymentDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment details'**
+  String get loanPaymentDetails;
+
+  /// No description provided for @loanPaidFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid from'**
+  String get loanPaidFrom;
+
+  /// No description provided for @loanPaymentDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment date'**
+  String get loanPaymentDate;
+
+  /// No description provided for @loanAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'available'**
+  String get loanAvailable;
+
+  /// No description provided for @loanBalanceAfter.
+  ///
+  /// In en, this message translates to:
+  /// **'Balance after payment'**
+  String get loanBalanceAfter;
+
+  /// No description provided for @loanPayTip.
+  ///
+  /// In en, this message translates to:
+  /// **'This records a payment you made outside Paisaro.'**
+  String get loanPayTip;
+
+  /// No description provided for @loanEmiRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'EMI recorded'**
+  String get loanEmiRecorded;
+
+  /// No description provided for @loanRemainingLoan.
+  ///
+  /// In en, this message translates to:
+  /// **'Remaining loan'**
+  String get loanRemainingLoan;
+
+  /// No description provided for @loanPaymentSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment summary'**
+  String get loanPaymentSummary;
+
+  /// No description provided for @loanScheduledDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled date'**
+  String get loanScheduledDate;
+
+  /// No description provided for @loanPrincipalRepaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Principal repaid'**
+  String get loanPrincipalRepaid;
+
+  /// No description provided for @loanInterestPaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Interest paid'**
+  String get loanInterestPaid;
+
+  /// No description provided for @loanTotalPaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Total paid'**
+  String get loanTotalPaid;
+
+  /// No description provided for @loanPaymentsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'payments'**
+  String get loanPaymentsCount;
+
+  /// No description provided for @loanComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'complete'**
+  String get loanComplete;
+
+  /// No description provided for @loanUpcoming.
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming'**
+  String get loanUpcoming;
+
+  /// No description provided for @loanViewSchedule.
+  ///
+  /// In en, this message translates to:
+  /// **'View schedule'**
+  String get loanViewSchedule;
+
+  /// No description provided for @loanHistoryTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Only recorded payments appear here. Upcoming payments are listed in the schedule.'**
+  String get loanHistoryTip;
+
+  /// No description provided for @loanCustomTip.
+  ///
+  /// In en, this message translates to:
+  /// **'A higher monthly payment shortens the repayment period. Review the last instalment before saving.'**
+  String get loanCustomTip;
+
+  /// No description provided for @paidFromAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment account'**
+  String get paidFromAccount;
+
+  /// No description provided for @saving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving'**
+  String get saving;
+
+  /// No description provided for @labelActivity.
+  ///
+  /// In en, this message translates to:
+  /// **'Label activity'**
+  String get labelActivity;
+
+  /// No description provided for @icon.
+  ///
+  /// In en, this message translates to:
+  /// **'Icon'**
+  String get icon;
+
+  /// No description provided for @myProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'My profile'**
+  String get myProfile;
+
+  /// No description provided for @editProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit profile'**
+  String get editProfile;
+
+  /// No description provided for @thisDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'This device'**
+  String get thisDevice;
+
+  /// No description provided for @preferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences'**
+  String get preferences;
+
+  /// No description provided for @onLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get onLabel;
+
+  /// No description provided for @newLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'New'**
+  String get newLabel;
+
+  /// No description provided for @recentAlerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent alerts'**
+  String get recentAlerts;
+
+  /// No description provided for @earlier.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier'**
+  String get earlier;
+
+  /// No description provided for @backupReminderHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Save a copy of your ledger'**
+  String get backupReminderHelp;
+
+  /// No description provided for @notificationHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow notifications in Android settings to receive reminders.'**
+  String get notificationHelp;
+
+  /// No description provided for @privacyTerms.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy & terms'**
+  String get privacyTerms;
+
+  /// No description provided for @localDataPermissions.
+  ///
+  /// In en, this message translates to:
+  /// **'Local data and permissions'**
+  String get localDataPermissions;
+
+  /// No description provided for @usingPaisaro.
+  ///
+  /// In en, this message translates to:
+  /// **'Using Paisaro'**
+  String get usingPaisaro;
+
+  /// No description provided for @fontsIconsLibraries.
+  ///
+  /// In en, this message translates to:
+  /// **'Fonts, icons and libraries'**
+  String get fontsIconsLibraries;
+
+  /// No description provided for @yourDataInPaisaro.
+  ///
+  /// In en, this message translates to:
+  /// **'Your data in Paisaro'**
+  String get yourDataInPaisaro;
+
+  /// No description provided for @reviewLocalData.
+  ///
+  /// In en, this message translates to:
+  /// **'Review how local data, device access and backups work.'**
+  String get reviewLocalData;
+
+  /// No description provided for @chooseYourLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your language'**
+  String get chooseYourLanguage;
+
+  /// No description provided for @changeLanguageHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Change the language used in menus and forms.'**
+  String get changeLanguageHelp;
+
+  /// No description provided for @saveLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Save language'**
+  String get saveLanguage;
+
+  /// No description provided for @payFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay from'**
+  String get payFrom;
+
+  /// No description provided for @defaultAccountHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Used first when you add a transaction.'**
+  String get defaultAccountHelp;
+
+  /// No description provided for @defaultAccountNote.
+  ///
+  /// In en, this message translates to:
+  /// **'You can choose a different account while recording a transaction.'**
+  String get defaultAccountNote;
+
+  /// No description provided for @setDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Set default'**
+  String get setDefault;
+
+  /// No description provided for @balancePrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Balance privacy'**
+  String get balancePrivacy;
+
+  /// No description provided for @amountsHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Amounts hidden'**
+  String get amountsHidden;
+
+  /// No description provided for @amountsVisible.
+  ///
+  /// In en, this message translates to:
+  /// **'Amounts visible'**
+  String get amountsVisible;
+
+  /// No description provided for @hideBalancesHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide balances and transaction values when someone else can see your screen.'**
+  String get hideBalancesHelp;
+
+  /// No description provided for @acrossPaisaro.
+  ///
+  /// In en, this message translates to:
+  /// **'Across Paisaro'**
+  String get acrossPaisaro;
 }
 
 class _AppLocalizationsDelegate

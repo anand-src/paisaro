@@ -5,6 +5,7 @@ import 'package:paisaro/app/design.dart';
 import 'package:paisaro/app/flows.dart';
 import 'package:paisaro/core/database.dart';
 import 'package:paisaro/l10n/app_localizations.dart';
+import 'package:paisaro_glass/paisaro_glass.dart';
 
 void main() {
   for (final kind in ['expense', 'income', 'transfer']) {
@@ -48,40 +49,43 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
       final type = kind[0].toUpperCase() + kind.substring(1);
-      expect(
-        tester
-            .widget<TextField>(find.byKey(const ValueKey('transaction-amount')))
-            .decoration!
-            .hintStyle!
-            .fontSize,
-        40,
+      if (kind != 'expense') {
+        await tester.tap(find.text(type).first);
+        await tester.pumpAndSettle();
+      }
+      final field = find.byKey(const ValueKey('transaction-amount'));
+      expect(field, findsOneWidget);
+      expect(find.byType(GlassKeypad), findsNothing);
+      final saveText = find.text('Save $kind');
+      GlassAction action() => tester.widget<GlassAction>(
+        find.ancestor(of: saveText, matching: find.byType(GlassAction)),
       );
-      await tester.tap(find.text(type).first);
+      expect(action().onPressed, isNull);
+      // Three paise places are rejected by the formatter: no rounding, no
+      // silent conversion to 10x.
+      await tester.enterText(field, '0.001');
       await tester.pumpAndSettle();
-      final save = find.widgetWithText(FilledButton, 'Save $type');
-      expect(tester.widget<FilledButton>(save).onPressed, isNull);
-      await tester.enterText(
-        find.byKey(const ValueKey('transaction-amount')),
-        '0.001',
-      );
-      expect(tester.widget<FilledButton>(save).onPressed, isNull);
-      await tester.enterText(
-        find.byKey(const ValueKey('transaction-amount')),
-        '0.01',
-      );
-      final chip = find.widgetWithText(
-        ChoiceChip,
-        kind == 'transfer'
-            ? 'Cash'
-            : kind == 'income'
-            ? 'Salary'
-            : 'Food & Dining',
-      );
-      await tester.ensureVisible(chip.last);
-      await tester.tap(chip.last);
+      expect(tester.widget<TextField>(field).controller!.text, isNot('0.001'));
+      expect(action().onPressed, isNull);
+      await tester.enterText(field, '0.01');
       await tester.pumpAndSettle();
-      expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
-      await tester.tap(save);
+      if (kind == 'transfer') {
+        await tester.tap(find.text('Destination'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(GlassCell, 'Cash').last);
+        await tester.pumpAndSettle();
+      } else {
+        final name = kind == 'income' ? 'Salary' : 'Food & Dining';
+        final category = find.descendant(
+          of: find.byType(GlassCategories),
+          matching: find.text(name),
+        );
+        await tester.ensureVisible(category);
+        await tester.tap(category);
+        await tester.pumpAndSettle();
+      }
+      expect(action().onPressed, isNotNull);
+      await tester.tap(saveText);
       await tester.pumpAndSettle();
       final history = await db.history();
       expect(history.length, 1);

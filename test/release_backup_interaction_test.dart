@@ -11,6 +11,7 @@ import 'package:paisaro/core/backup_io.dart';
 import 'package:paisaro/core/backup.dart';
 import 'package:paisaro/core/database.dart';
 import 'package:paisaro/l10n/app_localizations.dart';
+import 'package:paisaro_glass/paisaro_glass.dart';
 
 void main() {
   for (final mode in ['cancel-picker', 'invalid', 'cancel-preview']) {
@@ -21,7 +22,7 @@ void main() {
       addTearDown(db.close);
       await db.account('Keep this account', 556800);
       final before = await snapshot(db);
-      final bytes = await encodeBackup(before);
+      final bytes = (await tester.runAsync(() => encodeBackup(before)))!;
       final pending = Completer<Uint8List?>();
       var picks = 0;
       await tester.pumpWidget(
@@ -42,11 +43,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final restore = find.widgetWithText(
-        OutlinedButton,
-        'Restore from backup',
-      );
-      final action = tester.widget<OutlinedButton>(restore).onPressed!;
+      await tester.tap(find.text('Restore from backup'));
+      await tester.pumpAndSettle();
+      final restore = find.widgetWithText(GlassAction, 'Choose file');
+      final action = tester.widget<GlassAction>(restore).onPressed!;
       action();
       action();
       await tester.pump();
@@ -64,11 +64,32 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       if (mode == 'cancel-preview') {
+        // Decoding runs on an isolate; a loaded full-suite host can take longer
+        // than the fixed pumps above. Wait (bounded) for the real preview.
+        for (var i = 0;
+            i < 40 && find.text('Restore preview').evaluate().isEmpty;
+            i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 50)),
+          );
+          await tester.pump();
+        }
         expect(find.text('Restore preview'), findsOneWidget);
-        await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+        await tester.tap(
+          find
+              .byWidgetPredicate((w) => w is GlassTap && w.label == 'Back')
+              .last,
+        );
+        await tester.pumpAndSettle();
+      } else if (mode == 'invalid') {
+        await tester.tap(
+          find
+              .byWidgetPredicate((w) => w is GlassTap && w.label == 'Back')
+              .last,
+        );
         await tester.pumpAndSettle();
       }
-      expect(tester.widget<OutlinedButton>(restore).onPressed, isNotNull);
+      expect(tester.widget<GlassAction>(restore).onPressed, isNotNull);
       expect((await snapshot(db))['tables'], before['tables']);
       expect(find.text('Backup restored'), findsNothing);
     });
@@ -117,38 +138,40 @@ void main() {
     );
   });
   testWidgets(
-    'rapid repeated Export requests open exactly one password dialog',
+    'rapid repeated Export requests start exactly one export',
     (tester) async {
       final db = Ledger(NativeDatabase.memory());
       addTearDown(db.close);
-      await db.rows('SELECT * FROM settings');
+      var saves = 0;
+      final saved = Completer<Uri?>();
       await tester.pumpWidget(
         MaterialApp(
           theme: Brand.theme(Brightness.light),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: BackupPage(db: db, onChanged: () async {}),
+          home: ExportBackupPage(
+            db: db,
+            saveBackup: (_) {
+              saves++;
+              return saved.future;
+            },
+          ),
         ),
       );
       await tester.pumpAndSettle();
-      final button = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'Export backup'),
+      final button = tester.widget<GlassAction>(
+        find.widgetWithText(GlassAction, 'Save backup'),
       );
       button.onPressed!();
       button.onPressed!();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 400)),
+      );
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.byType(AlertDialog, skipOffstage: false), findsOneWidget);
-      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      expect(saves, 1, reason: 'the busy guard rejects the second request');
+      saved.complete(null); // user cancels the save dialog
       await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Export backup'),
-            )
-            .onPressed,
-        isNotNull,
-      );
+      expect(saves, 1);
     },
   );
 
@@ -157,9 +180,7 @@ void main() {
       final db = Ledger(NativeDatabase.memory());
       addTearDown(db.close);
       await db.account('Disposable account', 12345);
-      final root = Platform.isWindows
-          ? Directory('${Platform.environment['LOCALAPPDATA']}/Temp/opencode')
-          : Directory.systemTemp;
+      final root = Directory.systemTemp;
       final folder = await root.createTemp('paisaro-picker-test-');
       addTearDown(() => folder.delete(recursive: true));
       var calls = 0;

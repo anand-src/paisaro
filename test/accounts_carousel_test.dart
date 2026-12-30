@@ -2,8 +2,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:paisaro/app/accounts_carousel.dart';
-import 'package:paisaro/app/balance_chart.dart';
+import 'package:paisaro/app/account_widgets.dart';
 import 'package:paisaro/core/database.dart';
 import 'package:paisaro/core/finance_insights.dart';
 import 'package:paisaro/main.dart';
@@ -126,8 +125,8 @@ void main() {
       }
       expect(
         state.selectedAccount['id'],
-        1,
-        reason: 'Selection waits until snapping ends',
+        2,
+        reason: 'Selection follows the page crossing the midpoint',
       );
       await drag.up();
       await tester.pumpAndSettle();
@@ -140,7 +139,7 @@ void main() {
       expect(state.balancePoints.last.paise, 87500);
       expect(state.accIn, 0);
       expect(state.accOut, 12500);
-      tester.view.physicalSize = const Size(320, 500);
+      tester.view.physicalSize = const Size(320, 330);
       await tester.pumpAndSettle();
       final before = tester.getTopLeft(view).dy;
       await tester.drag(view, const Offset(0, -180));
@@ -171,13 +170,15 @@ void main() {
       expect(state.selectedAccount['id'], 2);
       expect(state.accountPage, 0);
       expect(state.pages.page, 0);
-      final viewAll = find.widgetWithText(TextButton, 'View all').last;
+      await tester.tap(find.byKey(const ValueKey('account-card-2')));
+      await tester.pumpAndSettle();
+      final viewAll = find.text('View all').last;
       await tester.ensureVisible(viewAll);
       await tester.tap(viewAll);
       await tester.pumpAndSettle();
       expect(state.filterAccount, 2);
       expect(state.events.single['note'], 'Cash income');
-      await tester.tap(find.text('Accounts').last);
+      await tester.tap(find.byTooltip('Back').first);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('account-page-3')));
       await tester.pumpAndSettle();
@@ -187,8 +188,10 @@ void main() {
       expect(state.selectedAccount['id'], 2);
       expect(state.accountPage, 0);
       expect(state.pages.page, 0);
-      await tester.ensureVisible(viewAll);
-      await tester.tap(viewAll);
+      await tester.tap(find.byKey(const ValueKey('account-card-2')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('View all').last);
+      await tester.tap(find.text('View all').last);
       await tester.pumpAndSettle();
       expect(state.filterAccount, 2);
       expect(state.events.single['note'], 'Cash income');
@@ -205,22 +208,26 @@ void main() {
           await mount(tester, dark: dark, scale: scale, longNegative: true);
           await tester.tap(find.byKey(const ValueKey('account-page-1')));
           await tester.pumpAndSettle();
-          final card = tester.widget<AccountCarouselCard>(
+          final card = tester.widget<AccountGlassTile>(
             find.byKey(const ValueKey('account-card-1')),
           );
           expect(card.balance, '−₹98,76,53,321.00');
-          expect(find.byType(BalanceHistoryChart), findsWidgets);
           final money = find.descendant(
             of: find.byKey(const ValueKey('account-card-1')),
-            matching: find.byType(OneLineAccountMoney),
+            matching: find.text('−₹98,76,53,321.00'),
           );
-          expect(tester.getSize(money).width, lessThanOrEqualTo(320));
+          // The long amount is scaled down by FittedBox, so the painted box
+          // (not the Text's intrinsic size) must fit the card.
+          final moneyBox = find
+              .ancestor(of: money, matching: find.byType(FittedBox))
+              .first;
+          expect(tester.getSize(moneyBox).width, lessThanOrEqualTo(320));
           final dynamic state = tester.state(find.byType(Book));
           await state.pref('hidden', 'true');
           await tester.pumpAndSettle();
           expect(
             tester
-                .widget<AccountCarouselCard>(
+                .widget<AccountGlassTile>(
                   find.byKey(const ValueKey('account-card-1')),
                 )
                 .balance,
@@ -253,6 +260,6 @@ void main() {
       119500,
     );
     expect(await db.eligibleBalance(), 119500);
-    expect(db.schemaVersion, 11);
+    expect(db.schemaVersion, 12);
   });
 }

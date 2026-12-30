@@ -1,0 +1,272 @@
+{
+  "app": "paisaro",
+  "format": 1,
+  "schema": 11,
+  "created": 1795939278241,
+  "tables": {
+    "accounts": [
+      {
+        "id": 1,
+        "name": "Legacy Bank",
+        "kind": "Bank",
+        "archived": 0,
+        "included": 1,
+        "preferred": 1,
+        "bank_id": null,
+        "icon": 0,
+        "color": 1,
+        "holder": "",
+        "last_four": "",
+        "currency": "INR",
+        "accent": 0
+      },
+      {
+        "id": 2,
+        "name": "Legacy UPI",
+        "kind": "UPI",
+        "archived": 0,
+        "included": 0,
+        "preferred": 0,
+        "bank_id": 1,
+        "icon": 4,
+        "color": 4,
+        "holder": "",
+        "last_four": "",
+        "currency": "INR",
+        "accent": 0
+      }
+    ],
+    "categories": [
+      {
+        "id": 1,
+        "name": "घर का खाना",
+        "kind": "expense",
+        "archived": 0,
+        "icon": 2,
+        "color": 3
+      },
+      {
+        "id": 2,
+        "name": "Transport",
+        "kind": "expense",
+        "archived": 0,
+        "icon": 0,
+        "color": 2
+      },
+      {
+        "id": 3,
+        "name": "Shopping",
+        "kind": "expense",
+        "archived": 0,
+        "icon": 0,
+        "color": 3
+      },
+      {
+        "id": 4,
+        "name": "Groceries",
+        "kind": "expense",
+        "archived": 0,
+        "icon": 0,
+        "color": 4
+      },
+      {
+        "id": 5,
+        "name": "Rent",
+        "kind": "expense",
+        "archived": 0,
+        "icon": 0,
+        "color": 0
+      },
+      {
+        "id": 6,
+        "name": "Bills & Utilities",
+        "kind": "expense",
+        "archived": 0,
+        "icon": 0,
+        "color": 1
+      },
+      {
+        "id": 7,
+        "name": "Education",
+        "kind": "expense",
+        "archived": 0,
+        "icon": 0,
+        "color": 2
+      },
+      {
+        "id": 8,
+        "name": "Health",
+        "kind": "expense",
+        "archived": 0,
+        "icon": 0,
+        "color": 3
+      },
+      {
+        "id": 9,
+        "name": "Entertainment",
+        "kind": "expense",
+        "archived": 0,
+        "icon": 0,
+        "color": 4
+      },
+      {
+        "id": 10,
+        "name": "Travel",
+        "kind": "expense",
+        "archived": 0,
+        "icon": 0,
+        "color": 0
+      },
+      {
+        "id": 11,
+        "name": "Subscriptions",
+        "kind": "expense",
+        "archived": 0,
+        "icon": 0,
+        "color": 1
+      },
+      {
+        "id": 12,
+        "name": "Loan Interest",
+        "kind": "expense",
+        "archived": 0,
+        "icon": 0,
+        "color": 2
+      },
+      {
+        "id": 13,
+        "name": "Other Expenses",
+        "kind": "expense",
+        "archived": 0,
+        "icon": 0,
+        "color": 3
+      },
+      {
+        "id": 14,
+        "name": "Salary",
+        "kind": "income",
+        "archived": 0,
+        "icon": 0,
+        "color": 4
+      },
+      {
+        "id": 15,
+        "name": "Freelancing",
+        "kind": "income",
+        "archived": 0,
+        "icon": 0,
+        "color": 0
+      },
+      {
+        "id": 16,
+        "name": "Business",
+        "kind": "income",
+        "archived": 0,
+        "icon": 0,
+        "color": 1
+      },
+      {
+        "id": 17,
+        "name": "Allowance",
+        "kind": "income",
+        "archived": 0,
+        "icon": 0,
+        "color": 2
+      },
+      {
+        "id": 18,
+        "name": "Gifts",
+        "kind": "income",
+        "archived": 0,
+        "icon": 0,
+        "color": 3
+      },
+      {
+        "id": 19,
+        "name": "Interest",
+        "kind": "income",
+        "archived": 0,
+        "icon": 0,
+        "color": 4
+      },
+      {
+        "id": 20,
+        "name": "Other Income",
+        "kind": "income",
+        "archived": 0,
+        "icon": 0,
+        "color": 0
+      },
+      {
+        "id": 21,
+        "name": "Legacy custom",
+        "kind": "expense",
+        "archived": 0,
+        "icon": 0,
+        "color": 1
+      }
+    ],
+    "events": [
+      {
+        "id": 1,
+        "kind": "opening",
+        "amount": 556800,
+        "source": 1,
+        "destination": null,
+        "category": null,
+        "note": "",
+        "stamp": 1795939278208
+      },
+      {
+        "id": 2,
+        "kind": "expense",
+        "amount": 250000,
+        "source": 2,
+        "destination": null,
+        "category": 1,
+        "note": "",
+        "stamp": 1795939278211
+      }
+    ],
+    "entries": [
+      {
+        "event": 1,
+        "account": 1,
+        "delta": 556800
+      },
+      {
+        "event": 2,
+        "account": 1,
+        "delta": -250000
+      }
+    ],
+    "settings": [
+      {
+        "key": "language",
+        "value": "hi"
+      }
+    ],
+    "cards": [],
+    "budgets": [
+      {
+        "category": 1,
+        "month": 24323,
+        "amount": 300000,
+        "recurring": 1
+      }
+    ],
+    "labels": [
+      {
+        "id": 1,
+        "name": "Legacy label",
+        "color": 2
+      }
+    ],
+    "event_labels": [],
+    "ious": [],
+    "iou_payments": [],
+    "loans": [],
+    "installments": [],
+    "alerts": []
+  }
+}

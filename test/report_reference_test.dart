@@ -1,7 +1,7 @@
 import 'package:drift/native.dart';
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:paisaro/app/account_widgets.dart';
 import 'package:paisaro/app/design.dart';
 import 'package:paisaro/app/report_data.dart';
 import 'package:paisaro/app/reports.dart';
@@ -110,21 +110,26 @@ void main() {
       );
       await tester.pumpWidget(page(rupees));
       await tester.pumpAndSettle();
-      expect(find.text('2 transactions'), findsOneWidget);
-      await tester.tap(find.byType(DropdownButtonFormField<int>));
+      expect(find.text('₹1,000.00'), findsWidgets);
+      await tester.tap(find.bySemanticsLabel('Filters'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cash').last);
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Apply Filters'));
+      await tester.pumpAndSettle();
+      expect(find.text('₹1,000.00'), findsNothing);
       expect(find.text('1 transaction'), findsWidgets);
       expect(find.text('₹250.00'), findsWidgets);
-      final typeFilter = find.byType(DropdownButtonFormField<String>).first;
-      await tester.ensureVisible(typeFilter);
+      final typeFilter = find.text('Category breakdown');
+      await tester.scrollUntilVisible(typeFilter, 160);
       await tester.pumpAndSettle();
       await tester.tap(typeFilter);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Income').last);
       await tester.pumpAndSettle();
       expect(find.text('No breakdown for this period'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       await tester.pumpWidget(page((_) => '••••'));
       await tester.pumpAndSettle();
       expect(find.text('₹250.00'), findsNothing);
@@ -133,6 +138,55 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('breakdown drill-down follows the selected kind and signs', (
+    tester,
+  ) async {
+    final db = Ledger(NativeDatabase.memory());
+    addTearDown(db.close);
+    await db.account('Bank', 0);
+    await db.account('Cash', 0, kind: 'Cash');
+    await db.post('income', 100000, 1, category: 14);
+    await db.post('expense', 25000, 1, category: 1);
+    await db.post('transfer', 5000, 1, destination: 2);
+    final accounts = await db.rows('SELECT * FROM accounts');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: Brand.theme(Brightness.light),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Reports(
+          db: db,
+          accounts: accounts,
+          money: rupees,
+          category: (name) => name,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Category breakdown'), 160);
+    await tester.tap(find.text('Category breakdown'));
+    await tester.pumpAndSettle();
+
+    // Expenses: one row, signed negative, and never the transfer.
+    await tester.tap(find.text('View transactions'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountCell), findsOneWidget);
+    expect(find.text('−₹250.00'), findsOneWidget);
+    expect(find.text('−₹50.00'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    // Income: the same page must switch to income and use a plus sign.
+    await tester.tap(find.text('Income').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('View transactions'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountCell), findsOneWidget);
+    expect(find.text('+₹1,000.00'), findsOneWidget);
+    expect(find.text('−₹250.00'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('failed report can retry into an empty state', (tester) async {
     final db = FailingReportLedger();
@@ -156,6 +210,10 @@ void main() {
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(find.text('Quick Insights'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('No breakdown for this period'),
+      160,
+    );
     expect(find.text('No breakdown for this period'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -201,22 +259,31 @@ void main() {
             findsOneWidget,
           );
           expect(find.text('—'), findsWidgets);
-          final chart = find.byType(BarChart);
+          final chart = find.byKey(const ValueKey('report-bar'));
           await tester.ensureVisible(chart);
           await tester.pumpAndSettle();
           expect(chart, findsOneWidget);
-          final toggle = find.byTooltip(
+          final s = AppLocalizations.of(tester.element(find.byType(Reports)));
+          await tester.tap(find.bySemanticsLabel(s.filters));
+          await tester.pumpAndSettle();
+          final toggle = find.text(
             language == 'hi' ? 'लाइन चार्ट' : 'Line chart',
           );
           await tester.ensureVisible(toggle);
           await tester.pumpAndSettle();
           await tester.tap(toggle);
           await tester.pumpAndSettle();
-          expect(find.byType(LineChart), findsOneWidget);
-          await tester.ensureVisible(find.byType(PieChart));
+          await tester.tap(find.text(s.applyFilters));
           await tester.pumpAndSettle();
-          expect(find.byType(PieChart), findsOneWidget);
-          expect(tester.takeException(), isNull);
+          expect(find.byKey(const ValueKey('report-line')), findsOneWidget);
+          final breakdown = find.text('Category breakdown');
+          await tester.scrollUntilVisible(breakdown, 160);
+          await tester.tap(breakdown);
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const ValueKey('report-breakdown')),
+            findsOneWidget,
+          );
           await tester.pumpWidget(const SizedBox.shrink());
         },
       );

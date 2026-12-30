@@ -211,9 +211,7 @@ void main() {
     );
   });
   test('protected recovery is encrypted, verified, readable and erased with its key', () async {
-    final root = Platform.isWindows
-        ? Directory('${Platform.environment['LOCALAPPDATA']}/Temp/opencode')
-        : Directory.systemTemp;
+    final root = Directory.systemTemp;
     final folder = await root.createTemp('paisaro-recovery-test-');
     const bridge = MethodChannel('app.paisaro/device');
     final messenger =

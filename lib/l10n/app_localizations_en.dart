@@ -333,6 +333,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get outstanding => 'Outstanding balance';
 
   @override
+  String get cardCredit => 'Credit balance';
+
+  @override
   String get availableCredit => 'Available credit';
 
   @override
@@ -415,6 +418,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get loans => 'EMI & loans';
+
+  @override
+  String get addLoan => 'Add loan';
 
   @override
   String get lender => 'Lender';
@@ -628,6 +634,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get toggleAmounts => 'Toggle amounts';
 
   @override
+  String get showAmounts => 'Show amounts';
+
+  @override
+  String get hideAmounts => 'Hide amounts';
+
+  @override
   String get thisMonth => 'This month';
 
   @override
@@ -706,6 +718,20 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get failed =>
       'Unable to save this change. Check the record and try again.';
+
+  @override
+  String get loadFailedTitle => 'Couldn\'t load your data';
+
+  @override
+  String get loadFailedHelp =>
+      'Your ledger is safe on this device. Try again, and if it keeps happening, restart the app.';
+
+  @override
+  String get schemaTooNewTitle => 'Update Paisaro to open this ledger';
+
+  @override
+  String get schemaTooNewHelp =>
+      'This data was saved by a newer version of the app. Your ledger is safe; update Paisaro and try again.';
 
   @override
   String get history => 'Account history';
@@ -821,7 +847,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privacyBody =>
-      'Paisaro stores all of your data in a private SQLite database on this device. The app has no internet permission and does not send data anywhere. There is no account, no cloud sync and no analytics. Notifications are generated locally. Backups are only created when you export them, and encrypted backups use AES-256-GCM with a key derived from your password. Your password is never stored. If you uninstall the app, Android removes its private data, so keep an external backup.';
+      'Paisaro stores your financial records and profile on this device. The Android release has no internet permission, cloud sync or analytics. Reminders run locally. The optional app lock protects access to the screen. It does not encrypt the SQLite database.\n\nBefore restoring data, Paisaro can create a private encrypted recovery copy. Exported backups are encrypted only when you choose a password. CSV files and unprotected backups are readable by anyone with access to them. Erasing the app data or uninstalling does not remove external exports.\n\nhttps://paisaro-website.vercel.app/\npaisaro.support@gmail.com';
+
+  @override
+  String get csvTooLarge =>
+      'Split this CSV into smaller files with the same headers. Use up to 16 MB, 100,000 rows, 128 columns and 1 million cells per file.';
+
+  @override
+  String get csvEncodingError => 'Save the file as CSV UTF-8 and try again.';
+
+  @override
+  String get backupTooLarge => 'Choose a Paisaro backup up to 64 MB.';
 
   @override
   String get termsBody =>
@@ -1161,7 +1197,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get immediately => 'Immediately';
 
   @override
-  String get minutes => 'minutes';
+  String get minutes => 'Minutes';
 
   @override
   String get lockNow => 'Lock now';
@@ -1307,13 +1343,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get time => 'Time';
 
   @override
-  String get saveExpense => 'Save Expense';
+  String get saveExpense => 'Save expense';
 
   @override
-  String get saveIncome => 'Save Income';
+  String get saveIncome => 'Save income';
 
   @override
-  String get saveTransfer => 'Save Transfer';
+  String get saveTransfer => 'Save transfer';
 
   @override
   String get enterValidAmount =>
@@ -1536,4 +1572,404 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get labelGroupingHelp =>
       'Group the loaded history by day, week, month or year. Load more reveals older records.';
+
+  @override
+  String get categoryArchiveHelp =>
+      'Categories used by records or budgets will be archived to preserve their history.';
+
+  @override
+  String get groupImage => 'Choose icon image';
+
+  @override
+  String get groupNameError => 'Enter a unique name of up to 80 characters.';
+
+  @override
+  String get customColour => 'Custom colour';
+
+  @override
+  String get colourHue => 'Hue';
+
+  @override
+  String get colourSaturation => 'Saturation';
+
+  @override
+  String get colourBrightness => 'Brightness';
+
+  @override
+  String get glassColour => 'Glass colour';
+
+  @override
+  String get glassPreview => 'Preview';
+
+  @override
+  String get rubyBlack => 'Ruby Black';
+
+  @override
+  String get cobaltBlue => 'Cobalt Blue';
+
+  @override
+  String get applyAppearance => 'Apply appearance';
+
+  @override
+  String get reset => 'Reset';
+
+  @override
+  String get done => 'Done';
+
+  @override
+  String get decimal => 'Decimal point';
+
+  @override
+  String get addNote => 'Add note';
+
+  @override
+  String get amountInInr => 'Amount in INR';
+
+  @override
+  String get fromAccount => 'Paid from';
+
+  @override
+  String get toAccount => 'To account';
+
+  @override
+  String get cashFlow => 'Cash flow';
+
+  @override
+  String get transactionDetails => 'Transaction details';
+
+  @override
+  String get editTransaction => 'Edit transaction';
+
+  @override
+  String get loanAmount => 'Loan amount';
+
+  @override
+  String get annualRate => 'Annual rate';
+
+  @override
+  String get monthsShort => 'months';
+
+  @override
+  String get loanDetails => 'Loan details';
+
+  @override
+  String get repaymentSplit => 'Repayment split';
+
+  @override
+  String get estimateNote => 'Estimate based on monthly reducing balance.';
+
+  @override
+  String get estimatedEmi => 'Estimated monthly EMI';
+
+  @override
+  String get saveChanges => 'Save changes';
+
+  @override
+  String get swapAccounts => 'Swap accounts';
+
+  @override
+  String get transactionSaved => 'Transaction saved';
+
+  @override
+  String get recorded => 'recorded';
+
+  @override
+  String get viewTransaction => 'View transaction';
+
+  @override
+  String get addAnother => 'Add another';
+
+  @override
+  String get backToHome => 'Back to Home';
+
+  @override
+  String get chooseDate => 'Choose date';
+
+  @override
+  String get chooseTime => 'Choose time';
+
+  @override
+  String get setTime => 'Set time';
+
+  @override
+  String get saveNote => 'Save note';
+
+  @override
+  String get currentBalance => 'Current balance';
+
+  @override
+  String get balanceAfter => 'Balance after deletion';
+
+  @override
+  String get hours => 'Hours';
+
+  @override
+  String get loanScheduleTitle => 'EMI schedule';
+
+  @override
+  String get loanPrincipalLeft => 'Principal left';
+
+  @override
+  String get loanOriginal => 'Original loan';
+
+  @override
+  String get loanManage => 'Manage loan';
+
+  @override
+  String get loanPaymentSchedule => 'Payment schedule';
+
+  @override
+  String get loanEditFuture => 'Edit future EMIs';
+
+  @override
+  String get loanAdjustUpcoming => 'Adjust upcoming payments';
+
+  @override
+  String get loanInstalmentsLeft => 'instalments left';
+
+  @override
+  String get loanRecordedPayments => 'recorded payments';
+
+  @override
+  String get loanRecordPayment => 'Record payment';
+
+  @override
+  String get loanPaidWord => 'paid';
+
+  @override
+  String get loanDueOn => 'Due on the';
+
+  @override
+  String get loanNextPayment => 'Next payment';
+
+  @override
+  String get loanStartedBefore => 'Started before today';
+
+  @override
+  String get loanUseFixed => 'Use a fixed payment amount';
+
+  @override
+  String get loanMonthlyInstalment => 'Monthly instalment';
+
+  @override
+  String get loanUseCustom => 'Use custom EMI';
+
+  @override
+  String get loanRevisedPlan => 'Revised plan';
+
+  @override
+  String get loanInterestRate => 'Interest rate';
+
+  @override
+  String get loanInstalments => 'Instalments';
+
+  @override
+  String get loanLastPayment => 'Last payment';
+
+  @override
+  String get loanUseThisAmount => 'Use this amount';
+
+  @override
+  String get loanCurrentEmi => 'Current EMI';
+
+  @override
+  String get loanNewPayment => 'New payment';
+
+  @override
+  String get loanInstalmentAmount => 'Instalment amount';
+
+  @override
+  String get loanApplyTo => 'Apply changes to';
+
+  @override
+  String get loanThisOnly => 'This instalment only';
+
+  @override
+  String get loanAllFuture => 'All future instalments';
+
+  @override
+  String get loanUpdatedSchedule => 'Updated schedule';
+
+  @override
+  String get loanNextInstalment => 'Next instalment';
+
+  @override
+  String get loanFollowing => 'Following';
+
+  @override
+  String get loanEach => 'each';
+
+  @override
+  String get loanFinalPayment => 'Final payment';
+
+  @override
+  String loanCompletedStay(int count) {
+    return 'Your $count completed payments stay unchanged.';
+  }
+
+  @override
+  String get loanRecordEmi => 'Record EMI';
+
+  @override
+  String get loanScheduledPayment => 'Scheduled payment';
+
+  @override
+  String get loanPaymentDetails => 'Payment details';
+
+  @override
+  String get loanPaidFrom => 'Paid from';
+
+  @override
+  String get loanPaymentDate => 'Payment date';
+
+  @override
+  String get loanAvailable => 'available';
+
+  @override
+  String get loanBalanceAfter => 'Balance after payment';
+
+  @override
+  String get loanPayTip => 'This records a payment you made outside Paisaro.';
+
+  @override
+  String get loanEmiRecorded => 'EMI recorded';
+
+  @override
+  String get loanRemainingLoan => 'Remaining loan';
+
+  @override
+  String get loanPaymentSummary => 'Payment summary';
+
+  @override
+  String get loanScheduledDate => 'Scheduled date';
+
+  @override
+  String get loanPrincipalRepaid => 'Principal repaid';
+
+  @override
+  String get loanInterestPaid => 'Interest paid';
+
+  @override
+  String get loanTotalPaid => 'Total paid';
+
+  @override
+  String get loanPaymentsCount => 'payments';
+
+  @override
+  String get loanComplete => 'complete';
+
+  @override
+  String get loanUpcoming => 'Upcoming';
+
+  @override
+  String get loanViewSchedule => 'View schedule';
+
+  @override
+  String get loanHistoryTip =>
+      'Only recorded payments appear here. Upcoming payments are listed in the schedule.';
+
+  @override
+  String get loanCustomTip =>
+      'A higher monthly payment shortens the repayment period. Review the last instalment before saving.';
+
+  @override
+  String get paidFromAccount => 'Payment account';
+
+  @override
+  String get saving => 'Saving';
+
+  @override
+  String get labelActivity => 'Label activity';
+
+  @override
+  String get icon => 'Icon';
+
+  @override
+  String get myProfile => 'My profile';
+
+  @override
+  String get editProfile => 'Edit profile';
+
+  @override
+  String get thisDevice => 'This device';
+
+  @override
+  String get preferences => 'Preferences';
+
+  @override
+  String get onLabel => 'On';
+
+  @override
+  String get newLabel => 'New';
+
+  @override
+  String get recentAlerts => 'Recent alerts';
+
+  @override
+  String get earlier => 'Earlier';
+
+  @override
+  String get backupReminderHelp => 'Save a copy of your ledger';
+
+  @override
+  String get notificationHelp =>
+      'Allow notifications in Android settings to receive reminders.';
+
+  @override
+  String get privacyTerms => 'Privacy & terms';
+
+  @override
+  String get localDataPermissions => 'Local data and permissions';
+
+  @override
+  String get usingPaisaro => 'Using Paisaro';
+
+  @override
+  String get fontsIconsLibraries => 'Fonts, icons and libraries';
+
+  @override
+  String get yourDataInPaisaro => 'Your data in Paisaro';
+
+  @override
+  String get reviewLocalData =>
+      'Review how local data, device access and backups work.';
+
+  @override
+  String get chooseYourLanguage => 'Choose your language';
+
+  @override
+  String get changeLanguageHelp =>
+      'Change the language used in menus and forms.';
+
+  @override
+  String get saveLanguage => 'Save language';
+
+  @override
+  String get payFrom => 'Pay from';
+
+  @override
+  String get defaultAccountHelp => 'Used first when you add a transaction.';
+
+  @override
+  String get defaultAccountNote =>
+      'You can choose a different account while recording a transaction.';
+
+  @override
+  String get setDefault => 'Set default';
+
+  @override
+  String get balancePrivacy => 'Balance privacy';
+
+  @override
+  String get amountsHidden => 'Amounts hidden';
+
+  @override
+  String get amountsVisible => 'Amounts visible';
+
+  @override
+  String get hideBalancesHelp =>
+      'Hide balances and transaction values when someone else can see your screen.';
+
+  @override
+  String get acrossPaisaro => 'Across Paisaro';
 }

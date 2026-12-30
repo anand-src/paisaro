@@ -6,7 +6,7 @@ import '../l10n/app_localizations.dart';
 import 'design.dart';
 
 /// Accounts-only presentation. Native PageView owns drag tracking and snapping;
-/// the ledger selection is committed only after scrolling settles.
+/// the ledger selection changes once when a page crosses the viewport midpoint.
 class AccountsCarousel extends StatelessWidget {
   const AccountsCarousel({
     super.key,
@@ -63,59 +63,47 @@ class AccountsCarousel extends StatelessWidget {
             final height = AccountCarouselCard.heightFor(context, width);
             return SizedBox(
               height: height,
-              child: NotificationListener<ScrollEndNotification>(
-                onNotification: (notice) {
-                  if (notice.depth == 0 && controller.hasClients) {
-                    onSelected(
-                      (controller.page ?? index.toDouble()).round().clamp(
-                        0,
-                        count - 1,
+              child: PageView.builder(
+                onPageChanged: onSelected,
+                key: const ValueKey('accounts-carousel'),
+                controller: controller,
+                itemCount: count,
+                itemBuilder: (context, page) {
+                  final account = accounts[page];
+                  final name = account['name'] as String;
+                  final kind = account['kind'] as String;
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: AccountCarouselCard(
+                      key: ValueKey('account-card-${account['id']}'),
+                      name: name,
+                      subtitle: account['archived'] == 1
+                          ? s.archived
+                          : typeLabel(kind),
+                      balanceLabel: kind == 'Credit'
+                          ? s.outstanding
+                          : account['bank_id'] != null
+                          ? s.sharedBankBalance
+                          : s.totalBalance,
+                      balance: money(
+                        kind == 'Credit'
+                            ? (-(account['balance'] as int)).clamp(0, 1 << 62)
+                            : account['balance'] as int,
                       ),
-                    );
-                  }
-                  return false;
+                      color: account['color'] as int?,
+                      icon: AccountCardView
+                          .icons[(account['icon'] as int).clamp(0, 4)],
+                      holder: account['holder'] as String? ?? '',
+                      lastFour: account['last_four'] as String? ?? '',
+                      chart: page == index ? chart : null,
+                      pageLabel: s.accountPageLabel(name, page + 1, count),
+                      preferred: account['preferred'] == 1,
+                      onManage: () => onManage(account),
+                      hidden: hidden,
+                      onVisibility: onVisibility,
+                    ),
+                  );
                 },
-                child: PageView.builder(
-                  key: const ValueKey('accounts-carousel'),
-                  controller: controller,
-                  itemCount: count,
-                  itemBuilder: (context, page) {
-                    final account = accounts[page];
-                    final name = account['name'] as String;
-                    final kind = account['kind'] as String;
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: AccountCarouselCard(
-                        key: ValueKey('account-card-${account['id']}'),
-                        name: name,
-                        subtitle: account['archived'] == 1
-                            ? s.archived
-                            : typeLabel(kind),
-                        balanceLabel: kind == 'Credit'
-                            ? s.outstanding
-                            : account['bank_id'] != null
-                            ? s.sharedBankBalance
-                            : s.totalBalance,
-                        balance: money(
-                          kind == 'Credit'
-                              ? (-(account['balance'] as int)).clamp(0, 1 << 62)
-                              : account['balance'] as int,
-                        ),
-                        color: account['color'] as int?,
-                        icon: AccountCardView
-                            .icons[(account['icon'] as int).clamp(0, 4)],
-                        holder: account['holder'] as String? ?? '',
-                        lastFour: account['last_four'] as String? ?? '',
-                        chart: page == index ? chart : null,
-                        pageLabel: s.accountPageLabel(name, page + 1, count),
-                        preferred: account['preferred'] == 1,
-                        onManage: () => onManage(account),
-                        hidden: hidden,
-                        onVisibility: onVisibility,
-                      ),
-                    );
-                  },
-                ),
               ),
             );
           },
@@ -288,12 +276,16 @@ class AccountCarouselCard extends StatelessWidget {
                           ),
                         ),
                       SizedBox(
-                        width: 32,
-                        height: 32,
+                        width: 48,
+                        height: 48,
                         child: IconButton(
                           padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 48,
+                            minHeight: 48,
+                          ),
                           tooltip: onManage == null
-                              ? s.toggleAmounts
+                              ? (hidden ? s.showAmounts : s.hideAmounts)
                               : s.manageAccount,
                           onPressed: onManage ?? onVisibility,
                           icon: Icon(
@@ -350,11 +342,7 @@ class AccountCarouselCard extends StatelessWidget {
                   const SizedBox(height: 2),
                   OneLineAccountMoney(
                     balance,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 28,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: Brand.amountCard.copyWith(color: Colors.white),
                   ),
                 ],
               ),

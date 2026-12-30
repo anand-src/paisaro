@@ -9,14 +9,24 @@ part 'database.g.dart';
 class Ledger extends _$Ledger {
   Ledger([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'paisaro'));
+  static const currentSchema = 12;
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => currentSchema;
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    beforeOpen: (_) => customStatement('PRAGMA foreign_keys=ON'),
-    onUpgrade: (_, from, to) async {
-      if (from < 1 || to != 11) {
+    beforeOpen: (_) async {
+      await customStatement('PRAGMA foreign_keys=ON');
+      // WAL keeps reads available during writes and makes small commits much
+      // cheaper (host benchmark in PERFORMANCE_RESULTS.md). The erase path
+      // checkpoints the WAL so cleared rows cannot survive there.
+      await customStatement('PRAGMA journal_mode=WAL');
+    },
+    onUpgrade: (_, from, to) => transaction(() async {
+      if (from < 1 || to != currentSchema) {
         throw StateError('Unsupported schema migration');
+      }
+      if (from > currentSchema) {
+        throw SchemaTooNewException(from, currentSchema);
       }
       if (from < 2) await upgradeAccounts();
       if (from < 3) await addBankLinks();
@@ -28,7 +38,8 @@ class Ledger extends _$Ledger {
       if (from < 9) await addLoans();
       if (from < 10) await addAlerts();
       if (from < 11) await addAccountIdentity();
-    },
+      if (from < 12) await upgradeTesterSchema();
+    }),
     onCreate: (_) async {
       for (final sql in [
         'CREATE TABLE accounts(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, kind TEXT NOT NULL)',
@@ -54,8 +65,47 @@ class Ledger extends _$Ledger {
       await addLoans();
       await addAlerts();
       await addAccountIdentity();
+      await upgradeTesterSchema();
     },
   );
+  Future<void> upgradeTesterSchema() async {
+    await customStatement('ALTER TABLE budgets RENAME TO budgets_v11');
+    await customStatement(
+      'CREATE TABLE budgets(id INTEGER PRIMARY KEY, category INTEGER NOT NULL REFERENCES categories(id), month INTEGER NOT NULL, amount INTEGER NOT NULL CHECK(amount>0), recurring INTEGER NOT NULL CHECK(recurring IN(0,1)), UNIQUE(category,month))',
+    );
+    await customStatement(
+      'INSERT INTO budgets(id,category,month,amount,recurring) SELECT rowid,category,month,amount,recurring FROM budgets_v11',
+    );
+    await customStatement('DROP TABLE budgets_v11');
+    await customStatement(
+      'ALTER TABLE categories ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0',
+    );
+    await markLegacyDefaults();
+    for (final table in ['categories', 'labels']) {
+      await customStatement('ALTER TABLE $table ADD COLUMN symbol INTEGER');
+      await customStatement('ALTER TABLE $table ADD COLUMN tint INTEGER');
+      await customStatement('ALTER TABLE $table ADD COLUMN artwork TEXT');
+    }
+    await customStatement(
+      'CREATE INDEX event_cash_flow_period ON events(kind,stamp,category,amount)',
+    );
+  }
+
+  // These IDs were allocated by seedCategories before the first custom row.
+  Future<void> markLegacyDefaults() => customStatement(
+    "UPDATE categories SET is_default=1 WHERE (id BETWEEN 1 AND 13 AND kind='expense') OR (id BETWEEN 14 AND 20 AND kind='income')",
+  );
+
+  static int endOfDay(DateTime day) =>
+      DateTime(day.year, day.month, day.day + 1).millisecondsSinceEpoch;
+  static const eligibleAsset =
+      "a.archived=0 AND a.included=1 AND a.bank_id IS NULL AND a.kind!='Credit'";
+
+  Future<List<Map<String, dynamic>>> accountBalances(DateTime day) => query(
+    'SELECT a.*,COALESCE(b.balance,0) balance FROM accounts a LEFT JOIN (SELECT l.account,SUM(l.delta) balance FROM entries l JOIN events e ON e.id=l.event WHERE e.stamp<? GROUP BY l.account) b ON b.account=COALESCE(a.bank_id,a.id) ORDER BY a.archived,a.preferred DESC,a.id',
+    [endOfDay(day)],
+  );
+
   Future<void> addAccountIdentity() async {
     await customStatement(
       "ALTER TABLE accounts ADD COLUMN holder TEXT NOT NULL DEFAULT ''",
@@ -85,9 +135,10 @@ class Ledger extends _$Ledger {
 
   /// Eligible assets only. Linked instruments share their owner's entries;
   /// credit limits/liabilities are never treated as spendable cash.
-  Future<int> eligibleBalance() async =>
-      (await rows(
-            "SELECT COALESCE(SUM(e.delta),0) total FROM entries e JOIN accounts a ON a.id=e.account WHERE a.archived=0 AND a.included=1 AND a.bank_id IS NULL AND a.kind!='Credit'",
+  Future<int> eligibleBalance([DateTime? day]) async =>
+      (await query(
+            'SELECT COALESCE(SUM(l.delta),0) total FROM entries l JOIN accounts a ON a.id=l.account JOIN events e ON e.id=l.event WHERE $eligibleAsset AND e.stamp<?',
+            [endOfDay(day ?? DateTime.now())],
           )).single['total']
           as int;
   Future<void> addAlerts() => customStatement(
@@ -302,8 +353,9 @@ class Ledger extends _$Ledger {
     int loan,
     int number,
     int account,
-    DateTime date,
-  ) => transaction(() async {
+    DateTime date, {
+    String note = '',
+  }) => transaction(() async {
     final next = (await customSelect(
       'SELECT i.*,l.name,l.start FROM installments i JOIN loans l ON l.id=i.loan WHERE loan=? AND paid IS NULL ORDER BY number LIMIT 1',
       variables: [Variable(loan)],
@@ -313,24 +365,44 @@ class Ledger extends _$Ledger {
       throw const FormatException();
     }
     final p = next['principal'] as int, i = next['interest'] as int;
-    final pe = p == 0
-        ? null
-        : await _movement('emi', -p, account, next['name'], date);
+    final title = note.trim().isEmpty
+        ? next['name'] as String
+        : '${next['name']} · ${note.trim()}';
+    final pe = p == 0 ? null : await _movement('emi', -p, account, title, date);
     final ie = i == 0
         ? null
         : await _movement(
             'expense',
             -i,
             account,
-            next['name'],
+            title,
             date,
-            category: 12,
+            category: await loanInterestCategory(loan),
           );
     await customStatement(
       'UPDATE installments SET paid=?,principal_event=?,interest_event=? WHERE loan=? AND number=?',
       [date.millisecondsSinceEpoch, pe, ie, loan, number],
     );
   });
+
+  /// Resolves the expense category for loan interest without relying on a
+  /// numeric id. The category already used by this loan wins (it may be a
+  /// renamed or custom category), then the canonical "Loan Interest" category,
+  /// which is created only when the ledger genuinely lacks one.
+  Future<int> loanInterestCategory(int loan) async {
+    final prior = await customSelect(
+      'SELECT e.category FROM installments i JOIN events e ON e.id=i.interest_event WHERE i.loan=? AND e.category IS NOT NULL ORDER BY i.number DESC LIMIT 1',
+      variables: [Variable(loan)],
+    ).getSingleOrNull();
+    if (prior != null) return prior.read<int>('category');
+    final named = await customSelect(
+      "SELECT id FROM categories WHERE kind='expense' AND name='Loan Interest' COLLATE NOCASE ORDER BY archived,id LIMIT 1",
+    ).getSingleOrNull();
+    if (named != null) return named.read<int>('id');
+    return customInsert(
+      "INSERT INTO categories(name,kind) VALUES('Loan Interest','expense')",
+    );
+  }
 
   /// Changes only projected unpaid installments. The original loan terms,
   /// paid history and every cash-account entry stay untouched.
@@ -517,15 +589,49 @@ class Ledger extends _$Ledger {
     ).get();
     if (cat.isEmpty || amount < 1) throw const FormatException();
     await customStatement(
-      'INSERT INTO budgets VALUES(?,?,?,?) ON CONFLICT(category,month) DO UPDATE SET amount=excluded.amount,recurring=excluded.recurring',
+      'INSERT INTO budgets(category,month,amount,recurring) VALUES(?,?,?,?) ON CONFLICT(category,month) DO UPDATE SET amount=excluded.amount,recurring=excluded.recurring',
       [category, month.year * 12 + month.month, amount, recurring ? 1 : 0],
     );
   }
 
+  Future<void> saveBudget({
+    int? id,
+    required int category,
+    required DateTime start,
+    required int amount,
+    required bool recurring,
+  }) => transaction(() async {
+    final month = start.year * 12 + start.month;
+    if (amount <= 0 ||
+        (await query(
+          "SELECT id FROM categories WHERE id=? AND kind='expense' AND (archived=0 OR id=(SELECT category FROM budgets WHERE id=?))",
+          [category, id],
+        )).isEmpty) {
+      throw const FormatException();
+    }
+    if (id == null) {
+      await customStatement(
+        'INSERT INTO budgets(category,month,amount,recurring) VALUES(?,?,?,?)',
+        [category, month, amount, recurring ? 1 : 0],
+      );
+    } else {
+      if ((await query('SELECT id FROM budgets WHERE id=?', [id])).isEmpty) {
+        throw StateError('Budget removed');
+      }
+      await customStatement(
+        'UPDATE budgets SET category=?,month=?,amount=?,recurring=? WHERE id=?',
+        [category, month, amount, recurring ? 1 : 0, id],
+      );
+    }
+  });
+
+  Future<void> deleteBudget(int id) =>
+      customStatement('DELETE FROM budgets WHERE id=?', [id]);
+
   Future<List<Map<String, dynamic>>> budgets(DateTime month) async {
     final key = month.year * 12 + month.month;
     return (await customSelect(
-      """WITH chosen AS (SELECT category,MAX(month) AS month FROM budgets WHERE month<=? GROUP BY category), expenses AS (SELECT category,SUM(amount) spent FROM events WHERE kind='expense' AND stamp>=? AND stamp<? GROUP BY category) SELECT b.*,c.name,COALESCE(e.spent,0) spent FROM chosen x JOIN budgets b USING(category,month) JOIN categories c ON c.id=b.category LEFT JOIN expenses e ON e.category=b.category WHERE b.month=? OR recurring=1 ORDER BY c.name""",
+      """WITH chosen AS (SELECT category,MAX(month) AS month FROM budgets WHERE month<=? GROUP BY category), expenses AS (SELECT category,SUM(amount) spent FROM events WHERE kind='expense' AND stamp>=? AND stamp<? GROUP BY category) SELECT b.*,c.name,c.icon,c.color,c.symbol,c.tint,c.artwork,COALESCE(e.spent,0) spent FROM chosen x JOIN budgets b USING(category,month) JOIN categories c ON c.id=b.category LEFT JOIN expenses e ON e.category=b.category WHERE b.month=? OR recurring=1 ORDER BY c.name""",
       variables: [
         Variable(key),
         Variable(DateTime(month.year, month.month).millisecondsSinceEpoch),
@@ -563,7 +669,7 @@ class Ledger extends _$Ledger {
     );
   }
 
-  Future<void> saveGroup({
+  Future<int> saveGroup({
     required bool label,
     required String name,
     required int color,
@@ -572,7 +678,12 @@ class Ledger extends _$Ledger {
     bool archived = false,
     int? id,
   }) => transaction(() async {
-    if (name.trim().isEmpty || !['income', 'expense'].contains(kind)) {
+    if (name.trim().isEmpty ||
+        color < 0 ||
+        color > 4 ||
+        icon < 0 ||
+        icon > 4 ||
+        !['income', 'expense', 'transfer'].contains(kind)) {
       throw const FormatException();
     }
     if (label) {
@@ -605,6 +716,26 @@ class Ledger extends _$Ledger {
           [name.trim(), color, icon, archived ? 1 : 0, id],
         );
       }
+    }
+    return id ??
+        (await rows('SELECT last_insert_rowid() id')).single['id'] as int;
+  });
+
+  Future<void> removeCategory(int id) => transaction(() async {
+    final row = (await query('SELECT is_default FROM categories WHERE id=?', [
+      id,
+    ])).single;
+    if (row['is_default'] == 1) throw StateError('Default category');
+    final used = await query(
+      'SELECT 1 FROM events WHERE category=? UNION ALL SELECT 1 FROM budgets WHERE category=? LIMIT 1',
+      [id, id],
+    );
+    if (used.isNotEmpty) {
+      await customStatement('UPDATE categories SET archived=1 WHERE id=?', [
+        id,
+      ]);
+    } else {
+      await customStatement('DELETE FROM categories WHERE id=?', [id]);
     }
   });
   Future<Set<int>> eventLabels(int event) async => (await customSelect(
@@ -711,6 +842,9 @@ class Ledger extends _$Ledger {
     String? currency,
     int? accent,
     int? correctedBalance,
+    int? creditLimit,
+    int? cycle,
+    int? due,
   }) => transaction(() async {
     final current = (await query('SELECT * FROM accounts WHERE id=?', [
       id,
@@ -771,8 +905,8 @@ class Ledger extends _$Ledger {
         throw const FormatException();
       }
       final balance = (await customSelect(
-        'SELECT COALESCE(SUM(delta),0) AS balance FROM entries WHERE account=?',
-        variables: [Variable(id)],
+        'SELECT COALESCE(SUM(l.delta),0) AS balance FROM entries l JOIN events e ON e.id=l.event WHERE l.account=? AND e.stamp<?',
+        variables: [Variable(id), Variable(endOfDay(DateTime.now()))],
       ).getSingle()).read<int>('balance');
       final delta = correctedBalance - balance;
       if (delta != 0) {
@@ -792,6 +926,23 @@ class Ledger extends _$Ledger {
           delta,
         ]);
       }
+    }
+    if (creditLimit != null || cycle != null || due != null) {
+      if (current['kind'] != 'Credit' ||
+          creditLimit == null ||
+          creditLimit <= 0 ||
+          cycle == null ||
+          cycle < 1 ||
+          cycle > 31 ||
+          due == null ||
+          due < 1 ||
+          due > 31) {
+        throw const FormatException();
+      }
+      await customStatement(
+        'INSERT INTO cards(account,credit_limit,cycle,due) VALUES(?,?,?,?) ON CONFLICT(account) DO UPDATE SET credit_limit=excluded.credit_limit,cycle=excluded.cycle,due=excluded.due',
+        [id, creditLimit, cycle, due],
+      );
     }
     await chooseFallback();
   });
@@ -841,6 +992,8 @@ class Ledger extends _$Ledger {
     int? label,
     DateTime? start,
     DateTime? end,
+    int? minimum,
+    int? maximum,
   }) {
     final conditions = <String>["e.kind!='opening'"];
     final values = <Variable>[];
@@ -872,6 +1025,14 @@ class Ledger extends _$Ledger {
       conditions.add('e.stamp<?');
       values.add(Variable(end.millisecondsSinceEpoch));
     }
+    if (minimum != null) {
+      conditions.add('e.amount>=?');
+      values.add(Variable(minimum));
+    }
+    if (maximum != null) {
+      conditions.add('e.amount<=?');
+      values.add(Variable(maximum));
+    }
     if (query.trim().isNotEmpty) {
       final text = query.trim();
       int? value;
@@ -899,7 +1060,9 @@ class Ledger extends _$Ledger {
     int? label,
     DateTime? start,
     DateTime? end,
-    int limit = 30,
+    int? minimum,
+    int? maximum,
+    int? limit = 30,
     int offset = 0,
   }) async {
     final (where, values) = _historyWhere(
@@ -910,11 +1073,28 @@ class Ledger extends _$Ledger {
       label: label,
       start: start,
       end: end,
+      minimum: minimum,
+      maximum: maximum,
     );
-    values.add(Variable(limit));
-    values.add(Variable(offset));
+    return _historyRows(where, values, limit, offset);
+  }
+
+  Future<Map<String, dynamic>?> eventById(int id) async =>
+      (await _historyRows('e.id=?', [Variable(id)], 1, 0)).firstOrNull;
+
+  Future<List<Map<String, dynamic>>> _historyRows(
+    String where,
+    List<Variable> values,
+    int? limit,
+    int offset,
+  ) async {
+    final page = limit == null ? '' : ' LIMIT ? OFFSET ?';
+    if (limit != null) {
+      values.add(Variable(limit));
+      values.add(Variable(offset));
+    }
     final result = await customSelect(
-      "SELECT e.*,a.name account,a.icon account_icon,d.name target,c.name title,c.icon category_icon,c.color category_color,(SELECT group_concat(name, ' · ') FROM (SELECT t.name FROM event_labels x JOIN labels t ON t.id=x.label WHERE x.event=e.id ORDER BY t.name)) label_names,EXISTS(SELECT 1 FROM installments ins WHERE ins.interest_event=e.id) linked_interest FROM events e JOIN accounts a ON a.id=e.source LEFT JOIN accounts d ON d.id=e.destination LEFT JOIN categories c ON c.id=e.category WHERE $where ORDER BY e.stamp DESC,e.id DESC LIMIT ? OFFSET ?",
+      "SELECT e.*,a.name account,a.icon account_icon,d.name target,c.name title,c.icon category_icon,c.color category_color,c.symbol category_symbol,c.tint category_tint,c.artwork category_artwork,(SELECT group_concat(name, ' · ') FROM (SELECT t.name FROM event_labels x JOIN labels t ON t.id=x.label WHERE x.event=e.id ORDER BY t.name)) label_names,(SELECT group_concat(t.name,'|') FROM event_labels x JOIN labels t ON t.id=x.label WHERE x.event=e.id) export_labels,EXISTS(SELECT 1 FROM installments ins WHERE ins.interest_event=e.id) linked_interest FROM events e JOIN accounts a ON a.id=e.source LEFT JOIN accounts d ON d.id=e.destination LEFT JOIN categories c ON c.id=e.category WHERE $where ORDER BY e.stamp DESC,e.id DESC$page",
       variables: values,
     ).get();
     return result.map((row) => row.data).toList();
@@ -941,21 +1121,15 @@ class Ledger extends _$Ledger {
       label: label,
       start: start,
       end: end,
+      minimum: minimum,
+      maximum: maximum,
     );
-    if (minimum != null) {
-      values.add(Variable(minimum));
-    }
-    if (maximum != null) {
-      values.add(Variable(maximum));
-    }
-    final amountWhere =
-        '${minimum == null ? '' : ' AND e.amount>=?'}${maximum == null ? '' : ' AND e.amount<=?'}';
     final result = await customSelect(
       """SELECT strftime('%Y-%m-%d',e.stamp/1000,'unixepoch','localtime') day,
       COALESCE(SUM(CASE WHEN e.kind='income' THEN e.amount ELSE 0 END),0) income,
       COALESCE(SUM(CASE WHEN e.kind='expense' THEN e.amount ELSE 0 END),0) expense
       FROM events e JOIN accounts a ON a.id=e.source LEFT JOIN accounts d ON d.id=e.destination
-      LEFT JOIN categories c ON c.id=e.category WHERE $where $amountWhere AND e.kind IN ('income','expense')
+      LEFT JOIN categories c ON c.id=e.category WHERE $where AND e.kind IN ('income','expense')
       GROUP BY day ORDER BY day""",
       variables: values,
     ).get();
@@ -1068,7 +1242,7 @@ class Ledger extends _$Ledger {
     await chooseFallback();
     if (opening > 0) await post('opening', opening, id);
   });
-  Future<void> post(
+  Future<int> post(
     String kind,
     int amount,
     int source, {
@@ -1086,8 +1260,7 @@ class Ledger extends _$Ledger {
     if (kind == 'transfer' && (destination == null || destination == source)) {
       throw const FormatException();
     }
-    if (kind != 'transfer' && destination != null ||
-        kind == 'transfer' && category != null) {
+    if (kind != 'transfer' && destination != null) {
       throw const FormatException();
     }
     if (edit == null &&
@@ -1097,7 +1270,9 @@ class Ledger extends _$Ledger {
         ).get()).isNotEmpty) {
       throw const FormatException();
     }
-    if (kind == 'income' || kind == 'expense') {
+    if (kind == 'income' ||
+        kind == 'expense' ||
+        kind == 'transfer' && category != null) {
       final found = await customSelect(
         'SELECT id FROM categories WHERE id=? AND kind=? AND (archived=0 OR id=(SELECT category FROM events WHERE id=?))',
         variables: [
@@ -1168,6 +1343,7 @@ class Ledger extends _$Ledger {
         amount,
       ]);
     }
+    return id;
   });
   Future<void> remove(int id) =>
       customStatement('DELETE FROM events WHERE id=?', [id]);
@@ -1175,4 +1351,18 @@ class Ledger extends _$Ledger {
     'INSERT OR REPLACE INTO settings VALUES (?,?)',
     [key, value],
   );
+}
+
+/// The ledger on disk was written by a newer Paisaro build than this one.
+/// Extends [StateError] so existing callers that treat it as a state error
+/// keep working, while the UI can offer "update the app" instead of a retry
+/// that can never succeed.
+class SchemaTooNewException extends StateError {
+  SchemaTooNewException(this.found, this.supported)
+    : super(
+        'Database schema $found is newer than this app supports '
+        '($supported). Install the newer Paisaro version.',
+      );
+  final int found;
+  final int supported;
 }

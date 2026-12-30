@@ -103,6 +103,22 @@ void main() {
     session.resume();
     expect(session.phase, LockPhase.locked);
   });
+  test('a stale authentication ticket can never unlock after a relock', () {
+    unlock();
+    expect(session.beginAuthentication(), isTrue);
+    final ticket = session.authenticationTicket;
+    expect(ticket, isNotNull);
+    // A relock while the (slow, isolated) PIN derivation is running.
+    session.lock(force: true);
+    expect(session.finishAuthentication(true, ticket: ticket), isFalse);
+    expect(session.phase, LockPhase.locked);
+    // Replaying the same ticket after a real unlock must also fail.
+    expect(session.beginAuthentication(), isTrue);
+    final second = session.authenticationTicket;
+    expect(session.finishAuthentication(true, ticket: second), isTrue);
+    expect(session.phase, LockPhase.unlocked);
+    expect(session.finishAuthentication(true, ticket: second), isFalse);
+  });
   test('immediate policy locks after pause, not ordinary resume', () {
     session.configure(enabled: true, timeout: Duration.zero);
     unlock();

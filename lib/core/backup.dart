@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
@@ -98,7 +99,10 @@ Future<String> _checksum(Map<String, dynamic> data) async {
 
 /// Encodes a snapshot. When [password] is supplied the payload is protected
 /// with PBKDF2-HMAC-SHA256 and AES-256-GCM (salt and nonce are random).
-Future<Uint8List> encodeBackup(
+Future<Uint8List> encodeBackup(Map<String, dynamic> data, {String? password}) =>
+    Isolate.run(() => _encodeBackup(data, password: password));
+
+Future<Uint8List> _encodeBackup(
   Map<String, dynamic> data, {
   String? password,
 }) async {
@@ -107,13 +111,13 @@ Future<Uint8List> encodeBackup(
   protected['compatibility'] = {
     'application': 'paisaro',
     'minReaderFormat': 1,
-    'maxSchema': 11,
+    'maxSchema': Ledger.currentSchema,
   };
   protected['integrity'] = {
     'algorithm': 'SHA-256',
     'digest': await _checksum(protected),
   };
-  final plain = Uint8List.fromList(utf8.encode(jsonEncode(protected)));
+  final plain = utf8.encode(jsonEncode(protected));
   final builder = BytesBuilder(copy: false);
   builder.add(ascii.encode(_magic));
   builder.addByte(password == null ? 0 : 1);
@@ -140,6 +144,11 @@ Future<Uint8List> encodeBackup(
 /// Decodes and validates a backup. Throws [BackupException] with a stable code:
 /// `format`, `version`, `password`, `corrupt`.
 Future<Map<String, dynamic>> decodeBackup(
+  Uint8List bytes, {
+  String? password,
+}) => Isolate.run(() => _decodeBackup(bytes, password: password));
+
+Future<Map<String, dynamic>> _decodeBackup(
   Uint8List bytes, {
   String? password,
 }) async {
@@ -210,7 +219,7 @@ BackupPreview validateSnapshot(Map<String, dynamic> data) {
   if (schema is! int || created is! int || schema < 1) {
     throw const BackupException('corrupt');
   }
-  if (schema > 11) throw const BackupException('version');
+  if (schema > Ledger.currentSchema) throw const BackupException('version');
   final tables = data['tables'];
   if (tables is! Map) throw const BackupException('corrupt');
   if (tables.keys.any((table) => !backupTables.contains(table))) {
@@ -251,8 +260,32 @@ BackupPreview validateSnapshot(Map<String, dynamic> data) {
       )) {
         throw const BackupException('corrupt');
       }
+      if ((table == 'labels' || table == 'categories') &&
+          row['artwork'] != null) {
+        final encoded = row['artwork'];
+        if (encoded is! String || encoded.length > 100000) {
+          throw const BackupException('corrupt');
+        }
+        try {
+          final bytes = base64Decode(encoded);
+          if (bytes.length < 33 ||
+              bytes[0] != 137 ||
+              ascii.decode(bytes.sublist(1, 4), allowInvalid: true) != 'PNG') {
+            throw const BackupException('corrupt');
+          }
+          final header = ByteData.sublistView(bytes);
+          for (final offset in [16, 20]) {
+            final dim = header.getUint32(offset);
+            if (dim < 1 || dim > 128) throw const BackupException('corrupt');
+          }
+        } on FormatException {
+          throw const BackupException('corrupt');
+        }
+      }
       if (table == 'settings' && _secretSetting('${row['key']}')) {
-        throw const BackupException('security');
+        // Never import credentials from a file. Older backups may still carry
+        // such rows; they are ignored rather than rejecting the whole backup.
+        continue;
       }
       if (table == 'accounts' &&
           row['currency'] != null &&
@@ -288,6 +321,11 @@ BackupPreview validateSnapshot(Map<String, dynamic> data) {
 /// Replaces the whole ledger with [data] inside one transaction. Any failure
 /// rolls the database back to its previous contents.
 Future<void> restoreSnapshot(Ledger db, Map<String, dynamic> data) async {
+  await Isolate.run(() => _validateRestoration(data));
+  await _writeSnapshot(db, data);
+}
+
+Future<void> _validateRestoration(Map<String, dynamic> data) async {
   validateSnapshot(data);
   final integrity = data['integrity'];
   if (integrity != null &&
@@ -304,7 +342,6 @@ Future<void> restoreSnapshot(Ledger db, Map<String, dynamic> data) async {
   } finally {
     await scratch.close();
   }
-  await _writeSnapshot(db, data);
 }
 
 Future<void> _writeSnapshot(Ledger db, Map<String, dynamic> data) async {
@@ -338,6 +375,9 @@ Future<void> _writeSnapshot(Ledger db, Map<String, dynamic> data) async {
       for (final row in tables[table] as List? ?? const []) {
         final values = Map<String, dynamic>.from(row as Map);
         if (values.isEmpty) continue;
+        if (table == 'settings' && _secretSetting('${values['key']}')) {
+          continue;
+        }
         final columns = values.keys.toList();
         await db.customStatement(
           'INSERT INTO $table (${columns.join(',')}) VALUES (${List.filled(columns.length, '?').join(',')})',
@@ -345,16 +385,27 @@ Future<void> _writeSnapshot(Ledger db, Map<String, dynamic> data) async {
         );
       }
     }
+    if ((data['schema'] as int) < 12) await db.markLegacyDefaults();
+    // Notification rows are device state: a restored alert must be scheduled
+    // again on this device instead of inheriting another device's armed flag.
+    await db.customStatement('UPDATE alerts SET armed = 0');
     final check = await db.rows('PRAGMA foreign_key_check');
     if (check.isNotEmpty) throw const BackupException('corrupt');
     final integrity = await db.rows('PRAGMA integrity_check');
     if (integrity.length != 1 || integrity.first.values.first != 'ok') {
       throw const BackupException('corrupt');
     }
-    final transfers = await db.rows(
-      "SELECT e.id FROM events e LEFT JOIN entries l ON l.event=e.id WHERE e.kind='transfer' GROUP BY e.id HAVING COUNT(l.event)!=2 OR SUM(l.delta)!=0",
-    );
-    if (transfers.isNotEmpty) throw const BackupException('corrupt');
+    final inconsistent = await db.rows("""
+      SELECT e.id FROM events e JOIN accounts a ON a.id=e.source
+      LEFT JOIN accounts d ON d.id=e.destination LEFT JOIN entries l ON l.event=e.id
+      WHERE e.kind IN ('transfer','income','expense','opening','adjustment_up','adjustment_down')
+      GROUP BY e.id HAVING COUNT(l.event) != CASE WHEN e.kind='transfer' THEN 2 ELSE 1 END
+      OR COALESCE(SUM(CASE WHEN l.account=COALESCE(a.bank_id,a.id) THEN l.delta ELSE 0 END),0)
+        != CASE WHEN e.kind IN ('expense','transfer','adjustment_down') OR (e.kind='opening' AND a.kind='Credit') THEN -e.amount ELSE e.amount END
+      OR (e.kind='transfer' AND SUM(CASE WHEN l.account=COALESCE(d.bank_id,d.id) THEN l.delta ELSE 0 END)!=e.amount)
+      LIMIT 1
+    """);
+    if (inconsistent.isNotEmpty) throw const BackupException('corrupt');
   });
 }
 
@@ -367,13 +418,23 @@ Object? _valueFor(Object? value) {
 
 /// Removes every financial row, preference and alert. The schema is retained.
 Future<void> eraseEverything(Ledger db) async {
+  // Zero freed pages while deleting, then rewrite the file, so erased amounts,
+  // notes and account names cannot be recovered from SQLite free pages.
+  await db.customStatement('PRAGMA secure_delete = ON');
   await db.transaction(() async {
     await db.customStatement('PRAGMA defer_foreign_keys = ON');
     for (final table in backupTables.reversed) {
       await db.customStatement('DELETE FROM $table');
     }
   });
-  await db.seedCategories();
+  await db.transaction(() async {
+    await db.seedCategories();
+    await db.markLegacyDefaults();
+  });
+  await db.customStatement('VACUUM');
+  // In WAL mode the rewrite above lands in the write-ahead log; truncate it so
+  // erased rows are not left in the -wal file.
+  await db.customStatement('PRAGMA wal_checkpoint(TRUNCATE)');
 }
 
 Uint8List _randomBytes(int length) {

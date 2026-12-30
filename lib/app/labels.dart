@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../core/database.dart';
 import '../core/money.dart';
 import '../l10n/app_localizations.dart';
 import 'design.dart';
 import 'flows.dart';
-import 'glass_icon.dart';
 import 'overview.dart';
 import 'label_editor.dart';
+
+import 'package:paisaro_glass/paisaro_glass.dart';
+
 export 'label_editor.dart' show editLabel, labelIcons;
 
 typedef LabelRow = Map<String, dynamic>;
@@ -27,7 +30,7 @@ class LabelsPage extends StatefulWidget {
 }
 
 class _LabelsPageState extends State<LabelsPage> {
-  bool overall = false, grid = false;
+  bool overall = false, grid = true;
   late Future<List<LabelRow>> records;
   AppLocalizations get s => AppLocalizations.of(context);
   @override
@@ -84,207 +87,394 @@ class _LabelsPageState extends State<LabelsPage> {
   @override
   Widget build(BuildContext context) {
     final c = Brand.colors(context);
+    final skin = GlassScope.of(context).skin;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(s.labels),
-        actions: [
-          IconButton(
-            tooltip: s.labelInfo,
-            icon: const Icon(Icons.info_outline),
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (ctx) => AlertDialog(
-                title: Text(s.labels),
-                content: Text(s.labelInfoHelp),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    child: Text(s.close),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton(
-        tooltip: s.addLabel,
-        onPressed: add,
-        child: const GlassIcon(Icons.new_label_outlined, size: 38),
-      ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-          child: SegmentedButton<bool>(
-            showSelectedIcon: false,
-            segments: [
-              ButtonSegment(value: false, label: Text(s.thisMonth)),
-              ButtonSegment(value: true, label: Text(s.overall)),
-            ],
-            selected: {overall},
-            onSelectionChanged: (v) {
-              overall = v.single;
-              reload();
-            },
-          ),
-        ),
-      ),
-      body: FutureBuilder<List<LabelRow>>(
-        future: records,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Center(
-              child: FilledButton(onPressed: reload, child: Text(s.retry)),
-            );
-          }
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final rows = snapshot.data!;
-          return CustomScrollView(
-            slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 12, 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${rows.length} ${rows.length == 1 ? s.labelSingular : s.labels}',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: grid ? s.listView : s.gridView,
-                        onPressed: () => setState(() => grid = !grid),
-                        icon: GlassIcon(
-                          grid
-                              ? Icons.view_list_outlined
-                              : Icons.grid_view_outlined,
-                          size: 30,
-                        ),
-                      ),
-                    ],
-                  ),
+      backgroundColor: Colors.transparent,
+      body: GlassCanvas(
+        child: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: _labelTopBar(
+                  context,
+                  title: s.labels,
+                  onBack: () => Navigator.maybePop(context),
+                  onAdd: add,
+                  addLabel: s.addLabel,
                 ),
               ),
-              if (rows.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: EmptyState(
-                    icon: Icons.label_outline,
-                    title: s.noLabelsYet,
-                    message: s.labelInfoHelp,
-                    action: FilledButton.icon(
-                      onPressed: add,
-                      icon: const Icon(Icons.add),
-                      label: Text(s.addLabel),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                child: _LabelSegment(
+                  grid: grid,
+                  onGrid: () => setState(() => grid = true),
+                  onList: () => setState(() => grid = false),
+                  gridLabel: s.gridView,
+                  listLabel: s.listView,
+                ),
+              ),
+              Expanded(
+                child: FutureBuilder<List<LabelRow>>(
+                  future: records,
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return Center(
+                        child: FilledButton(
+                          onPressed: reload,
+                          child: Text(s.retry),
+                        ),
+                      );
+                    }
+                    if (!snapshot.hasData) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    final rows = snapshot.data!;
+                    if (rows.isEmpty) {
+                      return Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: GlassPanel(
+                            light: true,
+                            radius: 23,
+                            padding: const EdgeInsets.all(20),
+                            child: EmptyState(
+                              icon: Icons.label_outline,
+                              title: s.noLabelsYet,
+                              message: s.labelInfoHelp,
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+                    return CustomScrollView(
+                      slivers: [
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            child: _labelPart(
+                              context,
+                              grid ? s.labels : s.thisMonth,
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  for (final (i, entry) in [
+                                    (false, s.thisMonth),
+                                    (true, s.overall),
+                                  ].indexed) ...[
+                                    if (i > 0) const SizedBox(width: 10),
+                                    GlassTap(
+                                      label: entry.$2,
+                                      selected: overall == entry.$1,
+                                      onTap: () {
+                                        if (overall == entry.$1) return;
+                                        overall = entry.$1;
+                                        reload();
+                                      },
+                                      child: Text(
+                                        entry.$2,
+                                        style: glassText(
+                                          12.5,
+                                          weight: FontWeight.w500,
+                                          color: overall == entry.$1
+                                              ? GlassScope.of(context).link
+                                              : GlassScope.of(context)
+                                                    .secondaryInk,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (grid)
+                          SliverPadding(
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            sliver: SliverGrid.builder(
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount:
+                                        MediaQuery.sizeOf(context).width <
+                                                340 ||
+                                            MediaQuery.textScalerOf(context)
+                                                    .scale(14) >
+                                                21
+                                        ? 1
+                                        : 2,
+                                    mainAxisExtent:
+                                        166 +
+                                        (MediaQuery.textScalerOf(context)
+                                                    .scale(14) -
+                                                14) *
+                                            8,
+                                    crossAxisSpacing: 12,
+                                    mainAxisSpacing: 12,
+                                  ),
+                              itemCount: rows.length,
+                              itemBuilder: (context, i) =>
+                                  card(rows[i], true, c, shine: i == 0),
+                            ),
+                          )
+                        else
+                          SliverPadding(
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            sliver: SliverToBoxAdapter(
+                              child: GlassPanel(
+                                light: true,
+                                radius: 23,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 3,
+                                ),
+                                child: Column(
+                                  children: [
+                                    for (var i = 0; i < rows.length; i++) ...[
+                                      if (i > 0)
+                                        Divider(
+                                          height: 1,
+                                          indent: 49,
+                                          color: Colors.white.withValues(
+                                            alpha: 0.09,
+                                          ),
+                                        ),
+                                      _labelCell(context, rows[i], c),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(24, 14, 24, 0),
+                            child: Text(
+                              s.labelNetHelp,
+                              style: glassText(
+                                12.5,
+                                family: 'Inter',
+                                color: GlassScope.of(context).secondaryInk,
+                                spacing: 0.01,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                      ],
+                    );
+                  },
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 6, 20, 18),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 55,
+                  child: FloatingActionButton.extended(
+                    heroTag: 'labels-add',
+                    onPressed: add,
+                    backgroundColor: skin.accent,
+                    foregroundColor: Colors.white,
+                    shape: const StadiumBorder(),
+                    icon: const GlassGlyph('gfef0672f0', size: 20),
+                    label: Text(
+                      s.addLabel,
+                      style: glassText(
+                        16,
+                        family: 'DM',
+                        weight: FontWeight.w600,
+                        spacing: -0.3,
+                      ),
                     ),
                   ),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  sliver:
-                      grid &&
-                          MediaQuery.sizeOf(context).width >= 360 &&
-                          MediaQuery.textScalerOf(context).scale(14) < 21
-                      ? SliverGrid.builder(
-                          gridDelegate:
-                              SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 2,
-                                mainAxisExtent:
-                                    224 +
-                                    (MediaQuery.textScalerOf(context)
-                                                .scale(14) -
-                                            14) *
-                                        8,
-                                crossAxisSpacing: 12,
-                                mainAxisSpacing: 12,
-                              ),
-                          itemCount: rows.length,
-                          itemBuilder: (context, i) => card(rows[i], true, c),
-                        )
-                      : SliverList.separated(
-                          itemCount: rows.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 10),
-                          itemBuilder: (context, i) => card(rows[i], false, c),
-                        ),
                 ),
-              const SliverToBoxAdapter(child: SizedBox(height: 100)),
+              ),
             ],
-          );
-        },
+          ),
+        ),
       ),
     );
   }
 
-  Widget card(LabelRow row, bool tiled, PaisaroColors c) {
+  Widget card(LabelRow row, bool tiled, PaisaroColors c, {bool shine = false}) {
     final net = (row['income'] as int) - (row['expense'] as int);
-    final glyph = GlassIcon(
-      labelIcons[(row['icon'] as int? ?? 0).clamp(0, labelIcons.length - 1)],
-      size: 44,
-      tint: palette[(row['color'] as int).clamp(0, 4)],
+    final glyph = GroupGlyph(
+      artwork: row['artwork'],
+      icon:
+          labelIcons[((row['symbol'] ?? row['icon'] ?? 0) as int).clamp(
+            0,
+            labelIcons.length - 1,
+          )],
+      size: 20,
+      color: row['tint'] == null ? palette[row['color']] : Color(row['tint']),
     );
     final title = Text(
       row['name'] as String,
-      maxLines: tiled ? 2 : 1,
+      maxLines: 2,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+      style: glassText(15, weight: FontWeight.w600),
     );
     final count = Text(
       '${row['n']} ${row['n'] == 1 ? s.transactionSingular : s.transactions}',
-      style: TextStyle(fontSize: 12, color: c.muted),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: glassText(
+        12.5,
+        family: 'Inter',
+        color: GlassScope.of(context).secondaryInk,
+      ),
     );
     final value = MoneyText(
       money(net),
       maxLines: 1,
-      style: TextStyle(
-        fontSize: 16,
-        fontWeight: FontWeight.w800,
-        color: net < 0 ? c.expense : c.income,
+      style: glassText(
+        18,
+        weight: FontWeight.w600,
+        spacing: -0.5,
+        color: net < 0
+            ? GlassScope.of(context).ink
+            : GlassScope.of(context).positive,
       ),
     );
-    return Material(
-      color: c.surface,
-      borderRadius: BorderRadius.circular(22),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(22),
-        onTap: () => open(row),
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            border: Border.all(color: c.border),
-            borderRadius: BorderRadius.circular(22),
-          ),
-          child: tiled
-              ? Column(
+    return GlassTap(
+      label: row['name'] as String,
+      onTap: () => open(row),
+      child: GlassPanel(
+        light: true,
+        shine: shine,
+        radius: 23,
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 37,
+                  height: 37,
+                  decoration: BoxDecoration(
+                    color:
+                        (row['tint'] == null
+                                ? palette[row['color']]
+                                : Color(row['tint']))
+                            .withValues(alpha: 0.09),
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.047),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.white.withValues(alpha: 0.14),
+                        blurRadius: 1,
+                        offset: const Offset(0, 1),
+                      ),
+                    ],
+                  ),
+                  child: Center(child: glyph),
+                ),
+                const Spacer(),
+                const GlassGlyph('g2e8105f73', size: 16),
+              ],
+            ),
+            const SizedBox(height: 12),
+            title,
+            count,
+            const Spacer(),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: value,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _labelCell(BuildContext context, LabelRow row, PaisaroColors c) {
+    final net = (row['income'] as int) - (row['expense'] as int);
+    return GlassTap(
+      label: row['name'] as String,
+      onTap: () => open(row),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 62),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Row(
+            children: [
+              Container(
+                width: 37,
+                height: 37,
+                decoration: BoxDecoration(
+                  color:
+                      (row['tint'] == null
+                              ? palette[row['color']]
+                              : Color(row['tint']))
+                          .withValues(alpha: 0.09),
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.047),
+                  ),
+                ),
+                child: Center(
+                  child: GroupGlyph(
+                    artwork: row['artwork'],
+                    icon:
+                        labelIcons[((row['symbol'] ?? row['icon'] ?? 0) as int)
+                            .clamp(0, labelIcons.length - 1)],
+                    size: 20,
+                    color: row['tint'] == null
+                        ? palette[row['color']]
+                        : Color(row['tint']),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    glyph,
-                    const SizedBox(height: 8),
-                    title,
-                    count,
-                    const Spacer(),
-                    value,
-                  ],
-                )
-              : Row(
-                  children: [
-                    glyph,
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [title, const SizedBox(height: 3), count],
+                    Text(
+                      row['name'] as String,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: glassText(14, weight: FontWeight.w600),
+                    ),
+                    Text(
+                      '${row['n']} ${row['n'] == 1 ? s.transactionSingular : s.transactions}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: glassText(
+                        12,
+                        family: 'Inter',
+                        color: GlassScope.of(context).secondaryInk,
+                        spacing: -0.1,
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Flexible(child: value),
                   ],
                 ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: MoneyText(
+                    money(net),
+                    maxLines: 1,
+                    style: glassText(
+                      14,
+                      weight: FontWeight.w600,
+                      color: net < 0
+                          ? GlassScope.of(context).ink
+                          : GlassScope.of(context).positive,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -322,7 +512,7 @@ class LabelDetailsPage extends StatefulWidget {
 class _LabelDetailsPageState extends State<LabelDetailsPage> {
   late LabelRow label;
   late Future<(LabelRow, List<LabelRow>)> data;
-  int period = 0, limit = 30;
+  int period = 0, limit = 30, monthOffset = 0;
   bool actionBusy = false;
   AppLocalizations get s => AppLocalizations.of(context);
   String money(int n) => widget.hidden ? '••••' : rupees(n);
@@ -336,13 +526,13 @@ class _LabelDetailsPageState extends State<LabelDetailsPage> {
   Future<(LabelRow, List<LabelRow>)> load() async {
     final totals = await widget.db.labelTotals(
       label['id'] as int,
-      widget.start ?? DateTime(1900),
-      widget.end ?? DateTime(9999),
+      scopeStart ?? DateTime(1900),
+      scopeEnd ?? DateTime(9999),
     );
     final rows = await widget.db.history(
       label: label['id'] as int,
-      start: widget.start,
-      end: widget.end,
+      start: scopeStart,
+      end: scopeEnd,
       limit: limit,
     );
     return (totals, rows);
@@ -429,9 +619,13 @@ class _LabelDetailsPageState extends State<LabelDetailsPage> {
             .showSnackBar(SnackBar(content: Text(s.chooseAccount)));
         return;
       }
+      bool posted = false;
+      LabelRow? viewSaved;
       final saved = await showPaisaroSheet<bool>(
         context: context,
         builder: (_) => TransactionComposer(
+          onPosted: () => posted = true,
+          onViewSaved: (row) => viewSaved = row,
           db: widget.db,
           accounts: accounts,
           categories: categories,
@@ -442,7 +636,8 @@ class _LabelDetailsPageState extends State<LabelDetailsPage> {
           initialLabel: label['id'] as int,
         ),
       );
-      if (saved == true && mounted) reload();
+      if ((posted || saved == true) && mounted) reload();
+      if (mounted && viewSaved != null) await details(viewSaved!);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -496,62 +691,357 @@ class _LabelDetailsPageState extends State<LabelDetailsPage> {
     };
   }
 
+  DateTime? get scopeStart => widget.start == null
+      ? null
+      : DateTime(widget.start!.year, widget.start!.month + monthOffset);
+  DateTime? get scopeEnd => widget.end == null
+      ? null
+      : DateTime(widget.end!.year, widget.end!.month + monthOffset);
+
+  void shiftMonth(int delta) {
+    if (widget.start == null) return;
+    monthOffset += delta;
+    reload();
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = Brand.colors(context);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(s.labelDetails),
-        actions: [
-          IconButton(
-            tooltip: s.addTransaction,
-            onPressed: actionBusy ? null : compose,
-            icon: const GlassIcon(Icons.add, size: 30),
-          ),
-          IconButton(
-            tooltip: s.deleteLabel,
-            onPressed: actionBusy ? null : removeLabel,
-            icon: const Icon(Icons.delete_outline),
-          ),
-        ],
-      ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.tonalIcon(
-                  onPressed: actionBusy ? null : edit,
-                  icon: const Icon(Icons.edit_outlined),
-                  label: Text(s.edit),
+    final skin = GlassScope.of(context).skin;
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    Widget circle(String glyph, String label, VoidCallback? onTap) =>
+        SizedBox.square(
+          dimension: 44,
+          child: Center(
+            child: GlassTap(
+              label: label,
+              onTap: onTap,
+              child: GlassPanel(
+                light: true,
+                radius: 30,
+                padding: EdgeInsets.zero,
+                child: SizedBox.square(
+                  dimension: 37,
+                  child: Center(child: GlassGlyph(glyph, size: 18)),
                 ),
               ),
-              const SizedBox(height: 8),
-              Tooltip(
-                message: s.labelGroupingHelp,
-                child: LayoutBuilder(
-                  builder: (context, constraints) => Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    alignment: WrapAlignment.center,
+            ),
+          ),
+        );
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: GlassCanvas(
+        child: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: SizedBox(
+                  height: 55,
+                  child: Row(
                     children: [
-                      for (final (i, title) in [
-                        s.daily,
-                        s.weekly,
-                        s.monthly,
-                        s.yearly,
-                      ].indexed)
-                        ChoiceChip(
-                          label: Text(title),
-                          selected: period == i,
-                          showCheckmark: false,
-                          onSelected: (_) => setState(() => period = i),
+                      circle(
+                        'g7bd42deba',
+                        MaterialLocalizations.of(context).backButtonTooltip,
+                        () => Navigator.maybePop(context),
+                      ),
+                      Expanded(
+                        child: Text(
+                          s.labelDetails,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: glassText(
+                            18,
+                            weight: FontWeight.w600,
+                            spacing: -0.55,
+                          ),
                         ),
+                      ),
+                      circle(
+                        'ga13ee92f9',
+                        s.editLabel,
+                        actionBusy ? null : edit,
+                      ),
+                      Tooltip(
+                        message: s.deleteLabel,
+                        child: GlassTap(
+                          label: s.deleteLabel,
+                          onTap: actionBusy ? null : removeLabel,
+                          child: GlassPanel(
+                            light: true,
+                            radius: 30,
+                            padding: EdgeInsets.zero,
+                            child: SizedBox.square(
+                              dimension: 37,
+                              child: Center(
+                                child: Icon(
+                                  Icons.delete_outline,
+                                  size: 18,
+                                  color: GlassScope.of(context).secondaryInk,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
+                  ),
+                ),
+              ),
+              Expanded(
+                child: FutureBuilder<(LabelRow, List<LabelRow>)>(
+                  future: data,
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return Center(
+                        child: FilledButton(
+                          onPressed: reload,
+                          child: Text(s.retry),
+                        ),
+                      );
+                    }
+                    if (!snapshot.hasData) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    final totals = snapshot.data!.$1, rows = snapshot.data!.$2;
+                    final groups = <DateTime, List<LabelRow>>{};
+                    for (final row in rows) {
+                      final bucket = labelBucket(
+                        DateTime.fromMillisecondsSinceEpoch(
+                          row['stamp'] as int,
+                        ),
+                        period,
+                      );
+                      groups.putIfAbsent(bucket, () => []).add(row);
+                    }
+                    return ListView(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                      children: [
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: FilledButton(
+                            onPressed: actionBusy ? null : edit,
+                            child: Text(s.edit),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        GlassPanel(
+                          light: true,
+                          radius: 27,
+                          padding: const EdgeInsets.all(4),
+                          child: Wrap(
+                            spacing: 2,
+                            runSpacing: 2,
+                            children: [
+                              for (final (i, title) in [
+                                s.daily,
+                                s.weekly,
+                                s.monthly,
+                                s.yearly,
+                              ].indexed)
+                                ChoiceChip(
+                                  label: Text(title),
+                                  selected: period == i,
+                                  showCheckmark: false,
+                                  onSelected: (_) => setState(() => period = i),
+                                  backgroundColor: Colors.transparent,
+                                  selectedColor: skin.accent,
+                                  side: BorderSide.none,
+                                  shape: const StadiumBorder(),
+                                  labelStyle: glassText(
+                                    12.5,
+                                    color: period == i
+                                        ? Colors.white
+                                        : GlassScope.of(context).light
+                                        ? GlassScope.of(context).mutedInk
+                                        : const Color(0xFFD0CBD2),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            circle(
+                              'g7bd42deba',
+                              s.previousMonth,
+                              widget.start == null
+                                  ? null
+                                  : () => shiftMonth(-1),
+                            ),
+                            Expanded(
+                              child: Text(
+                                scopeStart == null
+                                    ? s.overall
+                                    : DateFormat.yMMMM(locale)
+                                          .format(scopeStart!),
+                                textAlign: TextAlign.center,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: glassText(15, weight: FontWeight.w600),
+                              ),
+                            ),
+                            Transform.flip(
+                              flipX: true,
+                              child: circle(
+                                'g7bd42deba',
+                                s.nextMonth,
+                                widget.start == null
+                                    ? null
+                                    : () => shiftMonth(1),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        summary({...label, ...totals}, c),
+                        const SizedBox(height: 6),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 2, top: 16),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  s.labelActivity,
+                                  style: glassText(
+                                    16,
+                                    weight: FontWeight.w600,
+                                    spacing: -0.45,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                scopeStart == null
+                                    ? s.overall
+                                    : DateFormat.MMMM(locale)
+                                          .format(scopeStart!),
+                                style: glassText(
+                                  12.5,
+                                  weight: FontWeight.w500,
+                                  color: GlassScope.of(context).link,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (rows.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 24),
+                            child: Center(
+                              child: EmptyState(
+                                icon: Icons.receipt_long_outlined,
+                                title: s.noLabelTransactions,
+                                message: s.labelAddHelp,
+                              ),
+                            ),
+                          )
+                        else
+                          for (final group in groups.entries) ...[
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                top: 20,
+                                bottom: 8,
+                                left: 2,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      bucketTitle(group.key),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: glassText(
+                                        12.5,
+                                        family: 'Inter',
+                                        color: GlassScope.of(context)
+                                            .secondaryInk,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Flexible(
+                                    child: MoneyText(
+                                      money(
+                                        group.value.fold<int>(
+                                          0,
+                                          (n, r) =>
+                                              n +
+                                              (r['kind'] == 'income'
+                                                  ? r['amount'] as int
+                                                  : r['kind'] == 'expense'
+                                                  ? -(r['amount'] as int)
+                                                  : 0),
+                                        ),
+                                      ),
+                                      maxLines: 1,
+                                      style: glassText(
+                                        13,
+                                        weight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            GlassPanel(
+                              light: true,
+                              radius: 23,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 2,
+                              ),
+                              child: Column(
+                                children: [
+                                  for (final row in group.value)
+                                    TransactionTile(
+                                      title:
+                                          (row['note'] as String).trim().isEmpty
+                                          ? widget.category(
+                                              row['title'] as String? ??
+                                                  eventType(
+                                                    row['kind'] as String,
+                                                  ),
+                                            )
+                                          : row['note'] as String,
+                                      subtitle:
+                                          '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(row['stamp'] as int)))} · ${row['account']}${row['target'] == null ? '' : ' → ${row['target']}'}',
+                                      amount: money(row['amount'] as int),
+                                      kind: row['kind'] as String,
+                                      category:
+                                          row['title'] as String? ?? 'Transfer',
+                                      typeLabel: label['name'] as String,
+                                      onTap: () => details(row),
+                                      showDivider: row != group.value.last,
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        if (rows.length == limit)
+                          Center(
+                            child: TextButton(
+                              onPressed: () {
+                                limit += 30;
+                                reload();
+                              },
+                              child: Text(s.loadMore),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 6, 20, 18),
+                child: Tooltip(
+                  message: s.addTransaction,
+                  child: GlassAction(
+                    text: s.addTransaction,
+                    leading: const GlassGlyph('gfef0672f0', size: 20),
+                    onPressed: actionBusy ? null : compose,
                   ),
                 ),
               ),
@@ -559,238 +1049,352 @@ class _LabelDetailsPageState extends State<LabelDetailsPage> {
           ),
         ),
       ),
-      body: FutureBuilder<(LabelRow, List<LabelRow>)>(
-        future: data,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Center(
-              child: FilledButton(onPressed: reload, child: Text(s.retry)),
-            );
-          }
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final totals = snapshot.data!.$1, rows = snapshot.data!.$2;
-          final groups = <DateTime, List<LabelRow>>{};
-          for (final row in rows) {
-            final bucket = labelBucket(
-              DateTime.fromMillisecondsSinceEpoch(row['stamp'] as int),
-              period,
-            );
-            groups.putIfAbsent(bucket, () => []).add(row);
-          }
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-            children: [
-              Text(
-                label['name'] as String,
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              Text(
-                widget.start == null ? s.overall : s.thisMonth,
-                style: TextStyle(color: c.muted),
-              ),
-              const SizedBox(height: 16),
-              summary(totals, c),
-              if (rows.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 32),
-                  child: EmptyState(
-                    icon: Icons.label_outline,
-                    title: s.noLabelTransactions,
-                    message: s.labelAddHelp,
-                    action: FilledButton.icon(
-                      onPressed: actionBusy ? null : compose,
-                      icon: const Icon(Icons.add),
-                      label: Text(s.addTransaction),
-                    ),
-                  ),
-                )
-              else
-                for (final group in groups.entries) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(top: 24, bottom: 8),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            bucketTitle(group.key),
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: c.muted,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Flexible(
-                          child: MoneyText(
-                            money(
-                              group.value.fold<int>(
-                                0,
-                                (n, r) =>
-                                    n +
-                                    (r['kind'] == 'income'
-                                        ? r['amount'] as int
-                                        : r['kind'] == 'expense'
-                                        ? -(r['amount'] as int)
-                                        : 0),
-                              ),
-                            ),
-                            maxLines: 1,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Panel(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 2,
-                    ),
-                    child: Column(
-                      children: [
-                        for (final row in group.value)
-                          TransactionTile(
-                            title: (row['note'] as String).trim().isEmpty
-                                ? widget.category(
-                                    row['title'] as String? ??
-                                        eventType(row['kind'] as String),
-                                  )
-                                : row['note'] as String,
-                            subtitle:
-                                '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(row['stamp'] as int)))} · ${row['account']}${row['target'] == null ? '' : ' → ${row['target']}'}',
-                            amount: money(row['amount'] as int),
-                            kind: row['kind'] as String,
-                            category: row['title'] as String? ?? 'Transfer',
-                            typeLabel: label['name'] as String,
-                            onTap: () => details(row),
-                            showDivider: row != group.value.last,
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              if (rows.length == limit)
-                TextButton(
-                  onPressed: () {
-                    limit += 30;
-                    reload();
-                  },
-                  child: Text(s.loadMore),
-                ),
-            ],
-          );
-        },
-      ),
     );
   }
 
   Widget summary(LabelRow r, PaisaroColors c) {
+    final skin = GlassScope.of(context).skin;
     final income = r['income'] as int, expense = r['expense'] as int;
-    final sum = income + expense;
-    Widget metric(String title, int amount, int count, Color color) =>
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: .08),
-            border: Border.all(color: color.withValues(alpha: .24)),
-            borderRadius: BorderRadius.circular(20),
+    final net = income - expense;
+    Widget metric(String title, int amount, int count) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '$title · $count',
+          style: glassText(
+            12.5,
+            family: 'Inter',
+            color: GlassScope.of(context).secondaryInk,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        ),
+        const SizedBox(height: 4),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: MoneyText(
+            money(amount),
+            maxLines: 1,
+            style: glassText(16.5, weight: FontWeight.w600, spacing: -0.35),
+          ),
+        ),
+      ],
+    );
+    return GlassPanel(
+      light: true,
+      shine: true,
+      radius: 23,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          Row(
             children: [
-              Text(title, style: TextStyle(color: color)),
-              MoneyText(
-                money(amount),
-                style: TextStyle(
-                  color: color,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
+              Container(
+                width: 37,
+                height: 37,
+                decoration: BoxDecoration(
+                  color:
+                      (r['tint'] == null
+                              ? palette[r['color']]
+                              : Color(r['tint']))
+                          .withValues(alpha: 0.09),
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.047),
+                  ),
+                ),
+                child: Center(
+                  child: GroupGlyph(
+                    artwork: r['artwork'],
+                    icon:
+                        labelIcons[((r['symbol'] ?? r['icon'] ?? 0) as int)
+                            .clamp(0, labelIcons.length - 1)],
+                    size: 20,
+                    color: r['tint'] == null
+                        ? palette[r['color']]
+                        : Color(r['tint']),
+                  ),
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                '$count ${count == 1 ? s.transactionSingular : s.transactions}',
-                style: TextStyle(color: c.muted, fontSize: 12),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      r['name'] as String,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: glassText(15, weight: FontWeight.w600),
+                    ),
+                    Text(
+                      '${r['n']} ${r['n'] == 1 ? s.transactionSingular : s.transactions}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: glassText(
+                        12,
+                        family: 'Inter',
+                        color: GlassScope.of(context).secondaryInk,
+                        spacing: -0.1,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                height: 25,
+                constraints: const BoxConstraints(maxWidth: 150),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(
+                  color: skin.accent.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(50),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.047),
+                  ),
+                ),
+                child: Center(
+                  widthFactor: 1,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${s.netBalance} · ',
+                          style: glassText(
+                            11.4,
+                            weight: FontWeight.w600,
+                            color: GlassScope.of(context).link,
+                          ),
+                        ),
+                        Text(
+                          money(net),
+                          style: glassText(
+                            11.4,
+                            weight: FontWeight.w600,
+                            color: GlassScope.of(context).link,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
-        );
-    final incoming = metric(
-      s.income,
-      income,
-      r['income_count'] as int,
-      c.income,
-    );
-    final outgoing = metric(
-      s.expense,
-      expense,
-      r['expense_count'] as int,
-      c.expense,
-    );
-    return Panel(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(s.total, style: TextStyle(color: c.muted)),
-          MoneyText(
-            money(income - expense),
-            style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800),
+          Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: Divider(
+              height: 1,
+              color: Colors.white.withValues(alpha: 0.075),
+            ),
           ),
-          Text(
-            '${r['n']} ${r['n'] == 1 ? s.transactionSingular : s.transactions}',
-            style: TextStyle(color: c.muted, fontSize: 12),
-          ),
-          const SizedBox(height: 14),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: SizedBox(
-              height: 6,
+          Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (sum == 0)
-                    Expanded(child: ColoredBox(color: c.border))
-                  else ...[
-                    if (income > 0)
-                      Expanded(
-                        flex: income,
-                        child: ColoredBox(color: c.income),
+                  Expanded(
+                    child: metric(s.income, income, r['income_count'] as int),
+                  ),
+                  Container(
+                    width: 1,
+                    color: Colors.white.withValues(alpha: 0.075),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 16),
+                      child: metric(
+                        s.expenses,
+                        expense,
+                        r['expense_count'] as int,
                       ),
-                    if (expense > 0)
-                      Expanded(
-                        flex: expense,
-                        child: ColoredBox(color: c.expense),
-                      ),
-                  ],
+                    ),
+                  ),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 12),
-          LayoutBuilder(
-            builder: (context, constraints) =>
-                constraints.maxWidth < 260 ||
-                    MediaQuery.textScalerOf(context).scale(14) > 20
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [incoming, const SizedBox(height: 10), outgoing],
-                  )
-                : Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: incoming),
-                      const SizedBox(width: 10),
-                      Expanded(child: outgoing),
-                    ],
-                  ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(
+                s.labelNetHelp,
+                style: glassText(
+                  11,
+                  family: 'Inter',
+                  color: GlassScope.of(context).secondaryInk,
+                ),
+              ),
+            ),
           ),
-          const SizedBox(height: 10),
-          Text(s.labelNetHelp, style: TextStyle(fontSize: 11, color: c.muted)),
         ],
       ),
     );
   }
 }
+
+Widget _labelTopBar(
+  BuildContext context, {
+  required String title,
+  required VoidCallback onBack,
+  required VoidCallback onAdd,
+  required String addLabel,
+}) {
+  Widget circle(String glyph, String label, VoidCallback onTap) =>
+      SizedBox.square(
+        dimension: 48,
+        child: Center(
+          child: GlassTap(
+            label: label,
+            onTap: onTap,
+            child: GlassPanel(
+              light: true,
+              radius: 30,
+              padding: EdgeInsets.zero,
+              child: SizedBox.square(
+                dimension: 41,
+                child: Center(child: GlassGlyph(glyph, size: 20)),
+              ),
+            ),
+          ),
+        ),
+      );
+  return SizedBox(
+    height: 55,
+    child: Row(
+      children: [
+        circle(
+          'g7bd42deba',
+          MaterialLocalizations.of(context).backButtonTooltip,
+          onBack,
+        ),
+        Expanded(
+          child: Text(
+            title,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: glassText(18, weight: FontWeight.w600, spacing: -0.55),
+          ),
+        ),
+        circle('gfef0672f0', addLabel, onAdd),
+      ],
+    ),
+  );
+}
+
+class _LabelSegment extends StatelessWidget {
+  const _LabelSegment({
+    required this.grid,
+    required this.onGrid,
+    required this.onList,
+    required this.gridLabel,
+    required this.listLabel,
+  });
+  final bool grid;
+  final VoidCallback onGrid, onList;
+  final String gridLabel, listLabel;
+
+  Widget _slot(
+    BuildContext context, {
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final scope = GlassScope.of(context);
+    final skin = scope.skin;
+    return Expanded(
+      child: Tooltip(
+        message: label,
+        child: GlassTap(
+          label: label,
+          selected: selected,
+          onTap: onTap,
+          child: Container(
+            height: 38,
+            alignment: Alignment.center,
+            decoration: selected
+                ? BoxDecoration(
+                    borderRadius: BorderRadius.circular(24),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color.alphaBlend(
+                          Colors.white.withValues(alpha: 0.3),
+                          skin.accent,
+                        ),
+                        skin.accent,
+                      ],
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: skin.accent.withValues(alpha: 0.17),
+                        blurRadius: 18,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  )
+                : null,
+            child: Text(
+              label,
+              style: glassText(
+                13,
+                weight: FontWeight.w500,
+                color: selected
+                    ? Colors.white
+                    : scope.light
+                    ? scope.mutedInk
+                    : const Color(0xFFD0CBD2),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => GlassPanel(
+    light: true,
+    radius: 27,
+    padding: const EdgeInsets.all(4),
+    child: Row(
+      children: [
+        _slot(context, label: gridLabel, selected: grid, onTap: onGrid),
+        const SizedBox(width: 2),
+        _slot(context, label: listLabel, selected: !grid, onTap: onList),
+      ],
+    ),
+  );
+}
+
+Widget _labelPart(BuildContext context, String title, {Widget? trailing}) =>
+    Padding(
+      padding: const EdgeInsets.fromLTRB(2, 22, 2, 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: glassText(16, weight: FontWeight.w600, spacing: -0.45),
+            ),
+          ),
+          if (trailing != null)
+            Flexible(
+              child: Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: trailing,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );

@@ -63,7 +63,10 @@ void main() {
     final hi = jsonDecode(
       File('lib/l10n/app_hi.arb').readAsStringSync(),
     ) as Map<String, dynamic>;
-    expect(hi.keys.toSet(), en.keys.toSet());
+    expect(
+      hi.keys.where((k) => !k.startsWith('@')).toSet(),
+      en.keys.where((k) => !k.startsWith('@')).toSet(),
+    );
     for (final entry in en.entries) {
       if (entry.key.startsWith('@')) continue;
       expect(entry.value, isA<String>(), reason: entry.key);

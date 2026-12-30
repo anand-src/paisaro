@@ -14,9 +14,7 @@ if (releaseKeyFile.exists()) {
 
 android {
     namespace = "app.paisaro.paisaro"
-    // flutter_local_notifications 23 requires compile SDK 37; Android SDK
-    // versions are backward compatible.
-    compileSdk = 37
+    compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -27,11 +25,12 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "app.paisaro.paisaro"
+        applicationId = "app.paisaro.paisaro" +
+            ((project.findProperty("appIdSuffix") as String?) ?: "")
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
-        targetSdk = flutter.targetSdkVersion
+        minSdk = 26
+        targetSdk = 36
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
@@ -53,7 +52,12 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.findByName("upload")
+            // Keep local UI-check updates compatible with the installed test app.
+            signingConfig = if (project.findProperty("appIdSuffix") == ".uicheck") {
+                signingConfigs.getByName("debug")
+            } else {
+                signingConfigs.findByName("upload")
+            }
         }
     }
 }

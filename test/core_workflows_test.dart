@@ -48,6 +48,7 @@ void main() {
             raw.execute("""
       CREATE TABLE accounts(id INTEGER PRIMARY KEY,name TEXT NOT NULL UNIQUE,kind TEXT NOT NULL);
       CREATE TABLE categories(id INTEGER PRIMARY KEY,name TEXT,kind TEXT);
+      CREATE TABLE events(id INTEGER PRIMARY KEY,kind TEXT,source INTEGER,destination INTEGER,category INTEGER,amount INTEGER,stamp INTEGER,note TEXT);
       CREATE TABLE entries(event INTEGER,account INTEGER,delta INTEGER);
       CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT);
       INSERT INTO accounts VALUES(37,'Legacy','Cash');
@@ -68,7 +69,7 @@ void main() {
         (await db.rows('SELECT delta FROM entries')).single['delta'],
         12345,
       );
-      expect((await db.rows('PRAGMA user_version')).single.values.single, 11);
+      expect((await db.rows('PRAGMA user_version')).single.values.single, 12);
       expect(
         (await db.rows('SELECT value FROM settings')).single['value'],
         'hi',

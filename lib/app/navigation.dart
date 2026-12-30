@@ -174,9 +174,7 @@ class _GlassNavigationState extends State<GlassNavigation> {
       child: Container(
         height: height,
         decoration: BoxDecoration(
-          border: Border.all(
-            color: dark ? c.border : Colors.white.withValues(alpha: .8),
-          ),
+          border: Border.all(color: c.border),
           borderRadius: BorderRadius.circular(28),
         ),
         child: Row(

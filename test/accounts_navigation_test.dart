@@ -38,7 +38,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('₹10,109.00'), findsOneWidget);
+      expect(find.text('₹ 10,109.00'), findsOneWidget);
       expect(find.text('Net cash flow'), findsNothing);
       await tester.tap(find.text('Accounts').last);
       await tester.pumpAndSettle();
@@ -47,7 +47,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Manage account').first);
       await tester.pumpAndSettle();
-      final edit = find.widgetWithText(OutlinedButton, 'Edit account details');
+      final edit = find.text('Edit account details');
       await tester.ensureVisible(edit);
       await tester.tap(edit);
       await tester.pumpAndSettle();
@@ -55,7 +55,7 @@ void main() {
       await tester.ensureVisible(holder);
       await tester.enterText(holder, 'Native ledger holder');
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Save Account'));
+      await tester.tap(find.text('Save Account'));
       await tester.pumpAndSettle();
       expect(
         (await db.rows('SELECT holder FROM accounts WHERE id=1'))
@@ -80,9 +80,11 @@ void main() {
       await tester.tap(find.text('All').first);
       await tester.pumpAndSettle();
       expect(find.byType(TransactionRow), findsNWidgets(3));
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Home').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('More'));
+      await tester.tap(find.text('More').first);
       await tester.pumpAndSettle();
       expect(find.text('Budgets'), findsOneWidget);
       expect(tester.takeException(), isNull);

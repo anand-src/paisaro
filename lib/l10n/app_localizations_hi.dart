@@ -324,6 +324,9 @@ class AppLocalizationsHi extends AppLocalizations {
   String get outstanding => 'बकाया राशि';
 
   @override
+  String get cardCredit => 'क्रेडिट शेष';
+
+  @override
   String get availableCredit => 'उपलब्ध क्रेडिट';
 
   @override
@@ -406,6 +409,9 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get loans => 'ईएमआई और ऋण';
+
+  @override
+  String get addLoan => 'ऋण जोड़ें';
 
   @override
   String get lender => 'ऋणदाता';
@@ -618,10 +624,16 @@ class AppLocalizationsHi extends AppLocalizations {
   String get toggleAmounts => 'राशि दिखाएँ या छिपाएँ';
 
   @override
+  String get showAmounts => 'राशि दिखाएँ';
+
+  @override
+  String get hideAmounts => 'राशि छिपाएँ';
+
+  @override
   String get thisMonth => 'इस महीने';
 
   @override
-  String get recentTransactions => 'हाल के लेनदेन';
+  String get recentTransactions => 'हाल के लेन-देन';
 
   @override
   String get viewAll => 'सभी देखें';
@@ -696,6 +708,20 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String get failed =>
       'बदलाव सहेजा नहीं जा सका। रिकॉर्ड जाँचें और पुनः प्रयास करें।';
+
+  @override
+  String get loadFailedTitle => 'आपका डेटा लोड नहीं हो सका';
+
+  @override
+  String get loadFailedHelp =>
+      'आपका लेजर इस डिवाइस पर सुरक्षित है। फिर से प्रयास करें, और यदि समस्या बनी रहे तो ऐप पुनः शुरू करें।';
+
+  @override
+  String get schemaTooNewTitle => 'यह लेजर खोलने के लिए Paisaro अपडेट करें';
+
+  @override
+  String get schemaTooNewHelp =>
+      'यह डेटा ऐप के नए संस्करण से सहेजा गया था। आपका लेजर सुरक्षित है; Paisaro अपडेट करके फिर से प्रयास करें।';
 
   @override
   String get history => 'खाते का इतिहास';
@@ -811,7 +837,18 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get privacyBody =>
-      'Paisaro आपका सारा डेटा इस डिवाइस के निजी SQLite डेटाबेस में रखता है। ऐप के पास इंटरनेट अनुमति नहीं है और यह कहीं भी डेटा नहीं भेजता। कोई खाता, क्लाउड सिंक या एनालिटिक्स नहीं है। सूचनाएँ स्थानीय रूप से बनती हैं। बैकअप केवल तब बनते हैं जब आप उन्हें निर्यात करते हैं, और एन्क्रिप्टेड बैकअप AES-256-GCM का उपयोग आपके पासवर्ड से बनी कुंजी के साथ करते हैं। आपका पासवर्ड कभी संग्रहित नहीं होता। ऐप अनइंस्टॉल करने पर Android इसका निजी डेटा हटा देता है, इसलिए बाहरी बैकअप रखें।';
+      'Paisaro आपके वित्तीय रिकॉर्ड और प्रोफ़ाइल इसी डिवाइस पर रखता है। Android रिलीज़ में इंटरनेट की अनुमति, क्लाउड सिंक या एनालिटिक्स नहीं हैं। रिमाइंडर इसी डिवाइस पर चलते हैं। ऐप लॉक स्क्रीन तक पहुँच रोकता है। यह SQLite डेटाबेस को एन्क्रिप्ट नहीं करता।\n\nडेटा बहाल करने से पहले ऐप एक निजी एन्क्रिप्टेड रिकवरी कॉपी बना सकता है। निर्यात किया गया बैकअप पासवर्ड चुनने पर ही एन्क्रिप्ट होता है। CSV और बिना पासवर्ड वाले बैकअप को फ़ाइल तक पहुँच रखने वाला कोई भी व्यक्ति पढ़ सकता है। ऐप या उसका डेटा हटाने पर बाहर सेव की गई फ़ाइलें नहीं हटती हैं।\n\nhttps://paisaro-website.vercel.app/\npaisaro.support@gmail.com';
+
+  @override
+  String get csvTooLarge =>
+      'CSV को समान हेडर वाली छोटी फ़ाइलों में बाँटें। हर फ़ाइल में अधिकतम 16 MB, 1 लाख पंक्तियाँ, 128 कॉलम और 10 लाख सेल रखें।';
+
+  @override
+  String get csvEncodingError =>
+      'फ़ाइल को CSV UTF-8 में सेव करके फिर कोशिश करें।';
+
+  @override
+  String get backupTooLarge => '64 MB तक का Paisaro बैकअप चुनें।';
 
   @override
   String get termsBody =>
@@ -1520,4 +1557,404 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String get labelGroupingHelp =>
       'लोड किए रिकॉर्ड को दिन, सप्ताह, महीने या वर्ष से समूहित करें। पुराने रिकॉर्ड के लिए और लोड करें दबाएँ।';
+
+  @override
+  String get categoryArchiveHelp =>
+      'रिकॉर्ड या बजट में इस्तेमाल की गई श्रेणियाँ उनका इतिहास सुरक्षित रखने के लिए संग्रहित की जाएँगी।';
+
+  @override
+  String get groupImage => 'आइकन की तस्वीर चुनें';
+
+  @override
+  String get groupNameError => 'अधिकतम 80 अक्षरों का अलग नाम दर्ज करें।';
+
+  @override
+  String get customColour => 'मनपसंद रंग';
+
+  @override
+  String get colourHue => 'रंगत';
+
+  @override
+  String get colourSaturation => 'रंग की गहराई';
+
+  @override
+  String get colourBrightness => 'चमक';
+
+  @override
+  String get glassColour => 'ग्लास रंग';
+
+  @override
+  String get glassPreview => 'प्रीव्यू';
+
+  @override
+  String get rubyBlack => 'रूबी ब्लैक';
+
+  @override
+  String get cobaltBlue => 'कोबाल्ट ब्लू';
+
+  @override
+  String get applyAppearance => 'रूप लागू करें';
+
+  @override
+  String get reset => 'रीसेट';
+
+  @override
+  String get done => 'हो गया';
+
+  @override
+  String get decimal => 'दशमलव';
+
+  @override
+  String get addNote => 'नोट जोड़ें';
+
+  @override
+  String get amountInInr => 'राशि INR में';
+
+  @override
+  String get fromAccount => 'भुगतान खाते से';
+
+  @override
+  String get toAccount => 'खाते में';
+
+  @override
+  String get cashFlow => 'कैश फ़्लो';
+
+  @override
+  String get transactionDetails => 'लेन-देन विवरण';
+
+  @override
+  String get editTransaction => 'लेन-देन संपादित करें';
+
+  @override
+  String get loanAmount => 'ऋण राशि';
+
+  @override
+  String get annualRate => 'वार्षिक दर';
+
+  @override
+  String get monthsShort => 'महीने';
+
+  @override
+  String get loanDetails => 'ऋण विवरण';
+
+  @override
+  String get repaymentSplit => 'भुगतान विभाजन';
+
+  @override
+  String get estimateNote => 'यह अनुमान मासिक घटती शेष राशि पर आधारित है।';
+
+  @override
+  String get estimatedEmi => 'अनुमानित मासिक EMI';
+
+  @override
+  String get saveChanges => 'बदलाव सहेजें';
+
+  @override
+  String get swapAccounts => 'खाते बदलें';
+
+  @override
+  String get transactionSaved => 'लेन-देन सहेजा गया';
+
+  @override
+  String get recorded => 'दर्ज हुआ';
+
+  @override
+  String get viewTransaction => 'लेन-देन देखें';
+
+  @override
+  String get addAnother => 'एक और जोड़ें';
+
+  @override
+  String get backToHome => 'होम पर लौटें';
+
+  @override
+  String get chooseDate => 'तारीख चुनें';
+
+  @override
+  String get chooseTime => 'समय चुनें';
+
+  @override
+  String get setTime => 'समय सेट करें';
+
+  @override
+  String get saveNote => 'नोट सहेजें';
+
+  @override
+  String get currentBalance => 'वर्तमान शेष';
+
+  @override
+  String get balanceAfter => 'हटाने के बाद शेष';
+
+  @override
+  String get hours => 'घंटे';
+
+  @override
+  String get loanScheduleTitle => 'EMI शेड्यूल';
+
+  @override
+  String get loanPrincipalLeft => 'बाकी मूलधन';
+
+  @override
+  String get loanOriginal => 'मूल ऋण';
+
+  @override
+  String get loanManage => 'ऋण प्रबंधित करें';
+
+  @override
+  String get loanPaymentSchedule => 'भुगतान शेड्यूल';
+
+  @override
+  String get loanEditFuture => 'आगे की EMI बदलें';
+
+  @override
+  String get loanAdjustUpcoming => 'आगामी भुगतान समायोजित करें';
+
+  @override
+  String get loanInstalmentsLeft => 'किस्तें शेष';
+
+  @override
+  String get loanRecordedPayments => 'दर्ज भुगतान';
+
+  @override
+  String get loanRecordPayment => 'भुगतान दर्ज करें';
+
+  @override
+  String get loanPaidWord => 'चुकता';
+
+  @override
+  String get loanDueOn => 'देय तारीख';
+
+  @override
+  String get loanNextPayment => 'अगला भुगतान';
+
+  @override
+  String get loanStartedBefore => 'आज से पहले शुरू हुआ';
+
+  @override
+  String get loanUseFixed => 'निश्चित भुगतान राशि उपयोग करें';
+
+  @override
+  String get loanMonthlyInstalment => 'मासिक किस्त';
+
+  @override
+  String get loanUseCustom => 'कस्टम EMI उपयोग करें';
+
+  @override
+  String get loanRevisedPlan => 'संशोधित योजना';
+
+  @override
+  String get loanInterestRate => 'ब्याज दर';
+
+  @override
+  String get loanInstalments => 'किस्तें';
+
+  @override
+  String get loanLastPayment => 'अंतिम भुगतान';
+
+  @override
+  String get loanUseThisAmount => 'यह राशि उपयोग करें';
+
+  @override
+  String get loanCurrentEmi => 'वर्तमान EMI';
+
+  @override
+  String get loanNewPayment => 'नया भुगतान';
+
+  @override
+  String get loanInstalmentAmount => 'किस्त राशि';
+
+  @override
+  String get loanApplyTo => 'बदलाव लागू करें';
+
+  @override
+  String get loanThisOnly => 'केवल यह किस्त';
+
+  @override
+  String get loanAllFuture => 'आगे की सभी किस्तें';
+
+  @override
+  String get loanUpdatedSchedule => 'अद्यतन शेड्यूल';
+
+  @override
+  String get loanNextInstalment => 'अगली किस्त';
+
+  @override
+  String get loanFollowing => 'अगले';
+
+  @override
+  String get loanEach => 'प्रत्येक';
+
+  @override
+  String get loanFinalPayment => 'अंतिम भुगतान';
+
+  @override
+  String loanCompletedStay(int count) {
+    return 'आपके $count पूर्ण भुगतान अपरिवर्तित रहेंगे।';
+  }
+
+  @override
+  String get loanRecordEmi => 'EMI दर्ज करें';
+
+  @override
+  String get loanScheduledPayment => 'निर्धारित भुगतान';
+
+  @override
+  String get loanPaymentDetails => 'भुगतान विवरण';
+
+  @override
+  String get loanPaidFrom => 'भुगतान खाते से';
+
+  @override
+  String get loanPaymentDate => 'भुगतान तिथि';
+
+  @override
+  String get loanAvailable => 'उपलब्ध';
+
+  @override
+  String get loanBalanceAfter => 'भुगतान के बाद शेष';
+
+  @override
+  String get loanPayTip => 'यह Paisaro के बाहर किए गए भुगतान को दर्ज करता है।';
+
+  @override
+  String get loanEmiRecorded => 'EMI दर्ज हुआ';
+
+  @override
+  String get loanRemainingLoan => 'शेष ऋण';
+
+  @override
+  String get loanPaymentSummary => 'भुगतान सारांश';
+
+  @override
+  String get loanScheduledDate => 'निर्धारित तिथि';
+
+  @override
+  String get loanPrincipalRepaid => 'चुकाया मूलधन';
+
+  @override
+  String get loanInterestPaid => 'चुकाया ब्याज';
+
+  @override
+  String get loanTotalPaid => 'कुल चुकाया';
+
+  @override
+  String get loanPaymentsCount => 'भुगतान';
+
+  @override
+  String get loanComplete => 'पूर्ण';
+
+  @override
+  String get loanUpcoming => 'आगामी';
+
+  @override
+  String get loanViewSchedule => 'शेड्यूल देखें';
+
+  @override
+  String get loanHistoryTip =>
+      'यहाँ केवल दर्ज भुगतान दिखते हैं। आगामी भुगतान शेड्यूल में हैं।';
+
+  @override
+  String get loanCustomTip =>
+      'अधिक मासिक भुगतान अवधि घटाता है। सहेजने से पहले अंतिम किस्त देखें।';
+
+  @override
+  String get paidFromAccount => 'भुगतान खाता';
+
+  @override
+  String get saving => 'सहेजा जा रहा है';
+
+  @override
+  String get labelActivity => 'लेबल गतिविधि';
+
+  @override
+  String get icon => 'आइकन';
+
+  @override
+  String get myProfile => 'मेरी प्रोफ़ाइल';
+
+  @override
+  String get editProfile => 'प्रोफ़ाइल संपादित करें';
+
+  @override
+  String get thisDevice => 'इस डिवाइस';
+
+  @override
+  String get preferences => 'प्राथमिकताएँ';
+
+  @override
+  String get onLabel => 'चालू';
+
+  @override
+  String get newLabel => 'नया';
+
+  @override
+  String get recentAlerts => 'हाल की सूचनाएँ';
+
+  @override
+  String get earlier => 'पहले';
+
+  @override
+  String get backupReminderHelp => 'अपने लेजर की प्रति सहेजें';
+
+  @override
+  String get notificationHelp =>
+      'रिमाइंडर पाने के लिए Android सेटिंग्स में सूचनाएँ अनुमत करें।';
+
+  @override
+  String get privacyTerms => 'गोपनीयता और शर्तें';
+
+  @override
+  String get localDataPermissions => 'स्थानीय डेटा और अनुमतियाँ';
+
+  @override
+  String get usingPaisaro => 'Paisaro का उपयोग';
+
+  @override
+  String get fontsIconsLibraries => 'फ़ॉन्ट, आइकन और लाइब्रेरी';
+
+  @override
+  String get yourDataInPaisaro => 'Paisaro में आपका डेटा';
+
+  @override
+  String get reviewLocalData =>
+      'देखें कि स्थानीय डेटा, डिवाइस एक्सेस और बैकअप कैसे काम करते हैं।';
+
+  @override
+  String get chooseYourLanguage => 'अपनी भाषा चुनें';
+
+  @override
+  String get changeLanguageHelp =>
+      'मेनू और फ़ॉर्म में उपयोग होने वाली भाषा बदलें।';
+
+  @override
+  String get saveLanguage => 'भाषा सहेजें';
+
+  @override
+  String get payFrom => 'भुगतान करें';
+
+  @override
+  String get defaultAccountHelp => 'लेन-देन जोड़ते समय पहले उपयोग होता है।';
+
+  @override
+  String get defaultAccountNote =>
+      'लेन-देन दर्ज करते समय आप दूसरा खाता चुन सकते हैं।';
+
+  @override
+  String get setDefault => 'डिफ़ॉल्ट बनाएँ';
+
+  @override
+  String get balancePrivacy => 'शेष गोपनीयता';
+
+  @override
+  String get amountsHidden => 'राशियाँ छिपी हैं';
+
+  @override
+  String get amountsVisible => 'राशियाँ दिख रही हैं';
+
+  @override
+  String get hideBalancesHelp =>
+      'जब कोई और आपकी स्क्रीन देख सके तो शेष और लेन-देन राशियाँ छिपाएँ।';
+
+  @override
+  String get acrossPaisaro => 'पूरे Paisaro में';
 }

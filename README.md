@@ -2,18 +2,15 @@
 
 **Your Money. Your Control.**
 
-## Current local release audit — 2026-11-27
+## Android 1.0.2 (build 3)
 
-Candidate **1.0.1+2**, schema **11**: analysis clean and **278/278 tests pass**.
-Unlock callback/challenge safety, verified backup export, future-EMI editing,
-large-text loan history and legacy-currency protection were hardened locally.
-APK/AAB compile and pass archive/alignment checks, but are **debug-signed diagnostic
-builds**, not Play-upload candidates. Closed-testing verdict: **BLOCKED** pending
-authorized upload signing and native acceptance checks (the QA emulator crashes
-before app installation). No audit changes were pushed or uploaded.
+[Download the signed ARM64 APK](https://github.com/anand-src/paisaro/releases/tag/v1.0.2) for Android 8.0 or later. See the [privacy policy](https://paisaro-website.vercel.app/).
 
-See [`docs/RELEASE_CLOSED_TESTING_REPORT.md`](docs/RELEASE_CLOSED_TESTING_REPORT.md)
-for commands, evidence boundaries, artifacts and outstanding release gates.
+This version updates the home feed, profile photo, accounts and light theme. It also processes CSV files in the background and checks import sizes before loading large files.
+
+**Before changing phones**, export a password-protected backup. Automatic device transfer is disabled. Restore the file on the new phone and verify your records before removing the old installation. A separate test installation has its own data.
+
+The GitHub APK is a direct Android build. Play Store distribution is separate. The older reports below describe earlier builds.
 
 ## Historical: experience upgrade — 2026-11-27
 
@@ -176,7 +173,7 @@ rupee grouping. English and Hindi are both complete, including every new screen.
 
 ## Database
 
-Schema version **11**; this release audit adds no schema migration.
+Schema version **12**.
 
 | Version | Adds |
 |---|---|
@@ -191,6 +188,7 @@ Schema version **11**; this release audit adds no schema migration.
 | 9 | loans and installments |
 | 10 | local alerts |
 | 11 | account identity, currency and accent metadata |
+| 12 | budget identity, default-category marker, category/label artwork, cash-flow index |
 
 A fresh database seeds 20 default categories (13 expense, 7 income) and a fresh
 start after “Erase all data” reseeds them too. Balances always derive from
@@ -211,12 +209,9 @@ signed ledger entries; transfers post to both sides in one transaction.
 ## Build requirements
 
 - Flutter 3.47.7 / Dart 3.13.5 (stable) or compatible.
-- Android SDK Platform **37** (required by `flutter_local_notifications` 23) and
-  build-tools; `compileSdk = 37`, `minSdk = 24`, `targetSdk = 36`.
-- Android `cmdline-tools` for release **AAB** builds, because Flutter verifies
-  native debug symbols with `apkanalyzer`.
-- Release signing is not configured. `android/app/build.gradle.kts` still uses
-  the template debug signing config.
+- Android SDK Platform **36**, Android build tools and JDK 21. Minimum Android API level is 26.
+- Android command-line tools for release bundle checks.
+- For signed releases configure the local, ignored `android/key.properties` with your own upload keystore, alias and passwords. Never commit credentials.
 
 ```bash
 flutter pub get
@@ -255,12 +250,7 @@ the full test inventory.
 
 ## Known limitations
 
-- **No production signing:** artifacts are debug-signed test builds. A real
-  keystore/Play configuration is required before distribution.
-- **Limited device testing:** launch and basic rendering were verified on one
-  CPH2531 (Android 15). Biometric prompts, SAF pickers, notification delivery,
-  lifecycle auto-lock, TalkBack, large-text layouts, dark/light visual QA and
-  airplane-mode acceptance were not exercised on hardware.
+- **Play acceptance pending.** Verify upgrade compatibility with the Play signing certificate, biometric prompts, manual restore, notifications and accessibility on devices before a Play rollout.
 - App lock controls access to the UI; it does not encrypt the SQLite database.
   Encrypted backups are separate and password-based.
 - Email/SMS/cloud import is intentionally out of scope.

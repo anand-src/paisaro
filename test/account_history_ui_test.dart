@@ -30,37 +30,26 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Accounts'));
+      await tester.tap(find.text('Accounts').last);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('account-page-1')));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('+₹7.00'),
-        150,
-        scrollable: find
-            .descendant(
-              of: find.byKey(const PageStorageKey('accounts')),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      expect(find.text('+₹7.00'), findsOneWidget);
-      final incomingTransfer = tester
-          .widgetList<TransactionRow>(find.byType(TransactionRow))
-          .singleWhere((tile) => tile.amountOverride == '+₹7.00');
-      expect(incomingTransfer.row['kind'], 'transfer');
-      await tester.drag(
-        find.byKey(const PageStorageKey('accounts')),
-        const Offset(0, 600),
-      );
+      await tester.tap(find.byKey(const ValueKey('account-card-1')));
       await tester.pumpAndSettle();
-      final upiChip = find.byKey(const ValueKey('account-page-2'));
-      await tester.ensureVisible(upiChip);
-      await tester.tap(upiChip);
+      expect(find.text('+\u20b97.00'), findsOneWidget);
+      await tester.tap(find.text('Account history'));
+      await tester.pumpAndSettle();
+      final incomingTransfer = tester.widgetList<TransactionRow>(find.byType(TransactionRow)).singleWhere((tile) => tile.amountOverride == '+\u20b97.00');
+      expect(incomingTransfer.row['kind'], 'transfer');
+      await tester.tap(find.byTooltip('Back').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('account-page-2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('account-card-2')));
       await tester.pumpAndSettle();
       expect(find.text('My UPI'), findsWidgets);
-      expect(find.text('₹500.00'), findsOneWidget);
-      expect(find.text('₹100.00'), findsOneWidget);
+      expect(find.text('\u20b9500.00'), findsOneWidget);
+      expect(find.text('\u20b9100.00'), findsOneWidget);
       expect(find.text('Net cash flow'), findsNothing);
       expect((await db.history(account: 2)).length, 4);
       expect((await db.history(account: 3)).length, 2);

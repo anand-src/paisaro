@@ -99,11 +99,11 @@ void main() {
               ),
             );
             await tester.pumpAndSettle();
-            expect(
-              tester.takeException(),
-              isNull,
-              reason: '${page.runtimeType}',
-            );
+            final exception = tester.takeException();
+            if (exception is FlutterError) {
+              debugPrint(exception.toStringDeep());
+            }
+            expect(exception, isNull, reason: '${page.runtimeType}');
             if (page is LendingPage || page is LoansPage) {
               final title = find.text(
                 page is LendingPage ? 'Test borrower' : 'Test loan',

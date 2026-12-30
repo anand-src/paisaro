@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -9,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:paisaro/app/design.dart';
 import 'package:paisaro/app/pin_panel.dart';
 import 'package:paisaro/app/data_tools.dart';
+import 'package:paisaro/app/loan_screens.dart';
 import 'package:paisaro/app/loans.dart';
 import 'package:paisaro/core/database.dart';
 import 'package:paisaro/core/money.dart';
@@ -18,14 +20,14 @@ import 'package:paisaro/l10n/app_localizations.dart';
 // that replace behavioral assertions. Only disposable empty ledgers are used.
 void main() {
   setUpAll(() async {
-    for (final entry in {
-      'Inter': 'assets/fonts/Inter.ttf',
-      'NotoSansDevanagari': 'assets/fonts/NotoSansDevanagari.ttf',
-      'MaterialIcons': 'fonts/MaterialIcons-Regular.otf',
-    }.entries) {
-      await (FontLoader(
-        entry.key,
-      )..addFont(rootBundle.load(entry.value))).load();
+    final manifest =
+        jsonDecode(await rootBundle.loadString('FontManifest.json')) as List;
+    for (final family in manifest) {
+      final loader = FontLoader(family['family'] as String);
+      for (final font in family['fonts'] as List) {
+        loader.addFont(rootBundle.load(font['asset'] as String));
+      }
+      await loader.load();
     }
   });
   for (final dark in [false, true]) {
@@ -46,9 +48,8 @@ void main() {
         final key = GlobalKey();
         final Widget child = switch (page) {
           'lock' => PinPanel(
-            length: 0,
-            onDigit: (_) {},
-            onDelete: () {},
+            value: '',
+            onChanged: (_) {},
             onUnlock: () {},
             onBiometric: () {},
           ),
@@ -70,12 +71,16 @@ void main() {
         );
         await tester.pumpAndSettle();
         if (page.startsWith('loan-')) {
-          await tester.tap(find.byType(FloatingActionButton));
+          // An empty loan list keeps one Add action and hides the FAB.
+          final fab = find.byType(FloatingActionButton);
+          await tester.tap(
+            fab.evaluate().isEmpty ? find.text('Add loan') : fab,
+          );
           await tester.runAsync(
             () => Future<void>.delayed(const Duration(milliseconds: 100)),
           );
           await tester.pumpAndSettle();
-          expect(find.byType(AlertDialog), findsOneWidget);
+          expect(find.byType(AddLoanPage), findsOneWidget);
           if (page == 'loan-custom') {
             for (final entry in {
               0: 'Personal loan (test fixture)',
@@ -89,13 +94,20 @@ void main() {
                 entry.value,
               );
             }
-            final toggle = find.widgetWithText(SwitchListTile, 'Custom EMI');
+            final toggle = find.text('Custom EMI');
             await tester.ensureVisible(toggle);
             await tester.tap(toggle);
             await tester.pumpAndSettle();
-            await tester.enterText(find.byType(TextFormField).at(7), '6000');
+            expect(find.byType(CustomEmiPage), findsOneWidget);
+            final enable = find.text('Use custom EMI');
+            await tester.ensureVisible(enable);
             await tester.pumpAndSettle();
-            await tester.ensureVisible(find.textContaining('Automatic EMI:'));
+            await tester.tap(enable);
+            await tester.pumpAndSettle();
+            await tester.enterText(find.byType(TextField), '6000');
+            expect(find.text('6000'), findsOneWidget);
+            await tester.pumpAndSettle();
+            await tester.ensureVisible(find.textContaining('Automatic EMI'));
             await tester.pumpAndSettle();
           }
         }
@@ -109,7 +121,10 @@ void main() {
             final bytes = await image.toByteData(
               format: ui.ImageByteFormat.png,
             );
-            final folder = Directory('docs/screenshots/reliability-widget');
+            final folder = Directory(
+              Platform.environment['PAISARO_QA_SCREENSHOTS'] ??
+                  'docs/screenshots/reliability-widget',
+            );
             await folder.create(recursive: true);
             await File(
               '${folder.path}/$page-${dark ? 'dark' : 'light'}-393.png',

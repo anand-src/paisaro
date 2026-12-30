@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -8,9 +9,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:paisaro/app/design.dart';
-import 'package:paisaro/app/lock.dart';
-import 'package:paisaro/l10n/app_localizations.dart';
 import 'package:paisaro/core/database.dart';
 import 'package:paisaro/main.dart';
 
@@ -21,8 +19,9 @@ Uint8List encodeOpaquePng(Uint8List rgba, int width, int height) {
     final row = y * (1 + width * 3);
     for (var x = 0; x < width; x++) {
       final source = (y * width + x) * 4;
-      if (rgba[source + 3] != 255)
+      if (rgba[source + 3] != 255) {
         throw StateError('Screenshot must be opaque');
+      }
       final target = row + 1 + x * 3;
       rows[target] = rgba[source];
       rows[target + 1] = rgba[source + 1];
@@ -60,14 +59,14 @@ Uint8List encodeOpaquePng(Uint8List rgba, int width, int height) {
 // Store listing screenshots use a disposable in-memory sample ledger only.
 void main() {
   setUpAll(() async {
-    for (final entry in {
-      'Inter': 'assets/fonts/Inter.ttf',
-      'NotoSansDevanagari': 'assets/fonts/NotoSansDevanagari.ttf',
-      'MaterialIcons': 'fonts/MaterialIcons-Regular.otf',
-    }.entries) {
-      await (FontLoader(
-        entry.key,
-      )..addFont(rootBundle.load(entry.value))).load();
+    final manifest =
+        jsonDecode(await rootBundle.loadString('FontManifest.json')) as List;
+    for (final family in manifest) {
+      final loader = FontLoader(family['family'] as String);
+      for (final font in family['fonts']) {
+        loader.addFont(rootBundle.load(font['asset'] as String));
+      }
+      await loader.load();
     }
   });
   testWidgets('render current screens with sample data for the store listing', (
@@ -89,27 +88,14 @@ void main() {
     await db.post('expense', 48000, 2, category: 2, note: 'Sample travel');
 
     final capture = GlobalKey();
-    final theme = Brand.theme(Brightness.light);
+    await db.setting('theme', 'light');
+    // Render the real app shell, including the skin, background and lock gate.
     await tester.pumpWidget(
       RepaintBoundary(
         key: capture,
         child: ProviderScope(
           overrides: [ledger.overrideWithValue(db)],
-          child: MaterialApp.router(
-            debugShowCheckedModeBanner: false,
-            routerConfig: router,
-            theme: theme.copyWith(
-              chipTheme: theme.chipTheme.copyWith(
-                labelStyle: theme.chipTheme.labelStyle?.copyWith(
-                  fontFamily: 'Inter',
-                ),
-              ),
-            ),
-            supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            builder: (context, child) =>
-                LockGate(child: child ?? const SizedBox.shrink()),
-          ),
+          child: const Paisaro(),
         ),
       ),
     );
@@ -125,6 +111,10 @@ void main() {
     directory.createSync(recursive: true);
 
     Future<void> save(String name) async {
+      await tester.pumpAndSettle();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 150)),
+      );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await tester.runAsync(() async {
@@ -147,15 +137,17 @@ void main() {
           image.dispose();
         }
       });
+      expect(tester.takeException(), isNull, reason: name);
     }
 
+    expect(find.byKey(const ValueKey('home-balance')), findsOneWidget);
     await save('01-home');
     for (final entry in {
       'Accounts': '02-accounts',
       'Reports': '03-reports',
       'Search': '04-search',
     }.entries) {
-      await tester.tap(find.text(entry.key).last);
+      await tester.tap(find.byTooltip(entry.key));
       await tester.pumpAndSettle();
       await save(entry.value);
     }

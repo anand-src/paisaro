@@ -3,15 +3,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paisaro/app/budgets.dart';
+import 'package:paisaro/app/account_widgets.dart';
 import 'package:paisaro/app/data_tools.dart';
 import 'package:paisaro/app/design.dart';
 import 'package:paisaro/app/groups.dart';
+import 'package:paisaro/app/group_appearance.dart';
 import 'package:paisaro/app/lending.dart';
 import 'package:paisaro/app/loans.dart';
 import 'package:paisaro/app/settings.dart';
 import 'package:paisaro/core/database.dart';
 import 'package:paisaro/core/money.dart';
 import 'package:paisaro/l10n/app_localizations.dart';
+import 'package:paisaro_glass/paisaro_glass.dart';
 
 void main() {
   Future<void> mount(WidgetTester tester, Widget page) async {
@@ -33,12 +36,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> enter(WidgetTester tester, String label, String value) async {
-    final field = find.widgetWithText(TextFormField, label).first;
-    await tester.ensureVisible(field);
-    await tester.enterText(field, value);
-  }
-
   Future<void> save(WidgetTester tester) async {
     await tester.tap(find.widgetWithText(FilledButton, 'Save').last);
     await tester.pumpAndSettle();
@@ -51,10 +48,12 @@ void main() {
     final db = Ledger(NativeDatabase.memory());
     addTearDown(db.close);
     await mount(tester, Budgets(db: db, category: (s) => s, money: rupees));
-    await tester.tap(find.byType(FloatingActionButton));
+    await tester.tap(find.text('Add budget').last);
     await tester.pumpAndSettle();
-    await enter(tester, 'Monthly limit', '100.50');
-    await save(tester);
+    await tester.enterText(find.byType(TextField).first, '100.50');
+    await tester.tap(find.text('Save budget'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
     expect((await db.budgets(DateTime.now())).single['amount'], 10050);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -65,7 +64,11 @@ void main() {
       final db = Ledger(NativeDatabase.memory());
       addTearDown(db.close);
       await mount(tester, DataHealthPage(db: db));
-      await tester.tap(find.byTooltip('Run again'));
+      await tester.tap(
+        find
+            .byWidgetPredicate((w) => w is GlassTap && w.label == 'Run again')
+            .first,
+      );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -111,28 +114,41 @@ void main() {
     addTearDown(db.close);
     await db.account('Bank', 100000);
     await mount(tester, LendingPage(db: db, money: rupees));
-    await tester.tap(find.byType(FloatingActionButton));
+    await tester.tap(find.text('New record'));
     await tester.pumpAndSettle();
-    await enter(tester, 'Person', 'Test person');
-    await enter(tester, 'Amount', '125.25');
-    await save(tester);
-    await tester.tap(find.text('Test person'));
+    // Amount is the first field, person the second, in the visible form.
+    await tester.enterText(find.byType(TextField).first, '125.25');
+    await tester.enterText(find.byType(TextField).at(1), 'Test person');
+    await tester.tap(find.widgetWithText(GlassAction, 'Save record'));
     await tester.pumpAndSettle();
-    final repayment = find.widgetWithText(FilledButton, 'Repayment');
-    await tester.ensureVisible(repayment);
-    await tester.tap(repayment);
+    expect(tester.takeException(), isNull);
+    expect(find.text('Save record'), findsNothing, reason: 'editor closes');
+    expect((await db.rows('SELECT COUNT(*) n FROM ious')).single['n'], 1);
+
+    await tester.tap(find.widgetWithText(AccountCell, 'Test person'));
     await tester.pumpAndSettle();
-    await enter(tester, 'Amount', '25.00');
-    await save(tester);
+    await tester.ensureVisible(find.widgetWithText(GlassAction, 'Record repayment'));
+    await tester.tap(find.widgetWithText(GlassAction, 'Record repayment'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '25.00');
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byWidgetPredicate((w) => w is GlassAction && w.text.startsWith('Record ₹')),
+    );
+    await tester.pumpAndSettle();
     expect(
       (await db.rows('SELECT remaining FROM iou_balances')).single['remaining'],
       10025,
     );
-    final settle = find.widgetWithText(OutlinedButton, 'Settle in full');
-    await tester.ensureVisible(settle);
-    await tester.tap(settle);
+
+    await tester.tap(find.widgetWithText(GlassAction, 'Record repayment'));
     await tester.pumpAndSettle();
-    await save(tester);
+    await tester.tap(find.text('Settle in full'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byWidgetPredicate((w) => w is GlassAction && w.text.startsWith('Record ₹')),
+    );
+    await tester.pumpAndSettle();
     expect(
       (await db.rows('SELECT remaining FROM iou_balances')).single['remaining'],
       0,
@@ -147,7 +163,7 @@ void main() {
       addTearDown(db.close);
       await db.account('Bank', 100000);
       await mount(tester, LoansPage(db: db, money: rupees));
-      await tester.tap(find.byType(FloatingActionButton));
+      await tester.tap(find.text('Add loan'));
       await tester.pumpAndSettle();
       final fields = find.byType(TextFormField);
       for (final entry in {
@@ -197,18 +213,29 @@ void main() {
         tester,
         GroupsPage(db: db, labels: labels, hidden: false, category: (s) => s),
       );
-      await tester.tap(find.byType(FloatingActionButton));
+      await tester.tap(
+        find
+            .byWidgetPredicate(
+              (w) =>
+                  w is GlassTap &&
+                  w.label == (labels ? 'Add label' : 'Add category'),
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byType(TextFormField).first,
         labels ? 'Work' : 'Fuel',
       );
-      if (!labels) await tester.tap(find.byTooltip('Transport'));
+      if (!labels) {
+        await tester.ensureVisible(find.byIcon(labelIcons[3]).first);
+        await tester.tap(find.byIcon(labelIcons[3]).first);
+      }
       await save(tester);
     }
     expect(
-      (await db.rows("SELECT icon FROM categories WHERE name='Fuel'"))
-          .single['icon'],
+      (await db.rows("SELECT symbol FROM categories WHERE name='Fuel'"))
+          .single['symbol'],
       3,
     );
     expect(

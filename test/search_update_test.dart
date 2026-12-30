@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:paisaro/app/design.dart';
 import 'package:paisaro/app/flows.dart';
 import 'package:paisaro/app/search_discovery.dart';
-import 'package:paisaro/app/transaction_row.dart';
 import 'package:paisaro/core/database.dart';
 import 'package:paisaro/l10n/app_localizations.dart';
 
@@ -70,9 +69,9 @@ void main() {
     await tester.pumpWidget(host(page(db)));
     await tester.pumpAndSettle();
     expect(find.text('Export CSV'), findsNothing);
-    expect(find.text('Overview'), findsOneWidget);
-    expect(find.text('Income'), findsOneWidget);
-    expect(find.text('Expenses'), findsOneWidget);
+    expect(find.textContaining('Net cash flow'), findsOneWidget);
+    expect(find.text('+₹169.00'), findsOneWidget);
+    expect(find.text('−₹238.00'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
   test('full period totals and daily series exclude transfers/opening and preserve search predicates', () async {
@@ -180,24 +179,24 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Overview'), findsOneWidget);
+      expect(find.textContaining('Net cash flow'), findsOneWidget);
       expect(
         find.bySemanticsLabel(RegExp('Actual income or expense by date')),
         findsNothing,
       );
-      expect(find.byType(TransactionRow), findsNWidgets(3));
+      expect(find.byType(SearchResultCell), findsNWidgets(3));
       expect(find.text('Total balance'), findsNothing);
-      expect(find.text('₹169.00'), findsOneWidget);
-      expect(find.text('₹238.00'), findsOneWidget);
+      expect(find.text('+₹169.00'), findsOneWidget);
+      expect(find.text('−₹238.00'), findsOneWidget);
       await tester.enterText(
         find.byKey(const ValueKey('discovery-search')),
         'coffee',
       );
       await tester.pump(const Duration(milliseconds: 250));
       await tester.pumpAndSettle();
-      expect(find.byType(TransactionRow), findsOneWidget);
-      expect(find.text('₹0.00'), findsOneWidget);
-      await tester.tap(find.byType(TransactionRow));
+      expect(find.byType(SearchResultCell), findsOneWidget);
+      expect(find.textContaining('1 matches'), findsOneWidget);
+      await tester.tap(find.byType(SearchResultCell));
       expect(tapped?['note'], 'Morning coffee');
       await tester.pumpAndSettle();
       expect(
@@ -210,14 +209,14 @@ void main() {
       await tester.tap(find.byTooltip('Clear search'));
       await tester.pump(const Duration(milliseconds: 250));
       await tester.pumpAndSettle();
-      expect(find.byType(TransactionRow), findsNWidgets(3));
+      expect(find.byType(SearchResultCell), findsNWidgets(3));
       await tester.tap(find.byTooltip('Period'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Previous month').last);
       await tester.pumpAndSettle();
-      expect(find.byType(TransactionRow), findsOneWidget);
-      expect(find.text('₹1.00'), findsOneWidget);
-      await tester.tap(find.text('View all'));
+      expect(find.byType(SearchResultCell), findsOneWidget);
+      expect(find.text('−₹1.00'), findsNWidgets(2));
+      await tester.ensureVisible(find.text('View all')); await tester.pumpAndSettle(); await tester.tap(find.text('View all'));
       expect(
         selected?.range?.start,
         DateTime(DateTime.now().year, DateTime.now().month - 1),
@@ -237,12 +236,12 @@ void main() {
       await db.post('income', 10000, 1, category: 14);
       await tester.pumpWidget(host(page(db, revision: 1)));
       await tester.pumpAndSettle();
-      expect(find.text('₹269.00'), findsOneWidget);
+      expect(find.text('+₹31.00'), findsOneWidget);
       final event = (await db.history(kind: 'income')).first;
       await db.remove(event['id'] as int);
       await tester.pumpWidget(host(page(db, revision: 2)));
       await tester.pumpAndSettle();
-      expect(find.text('₹169.00'), findsOneWidget);
+      expect(find.text('+₹169.00'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },

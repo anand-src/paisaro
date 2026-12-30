@@ -146,6 +146,17 @@ void main() {
             ]) {
               raw.execute('ALTER TABLE accounts DROP COLUMN $column');
             }
+            for (final table in ['categories', 'labels']) {
+              for (final column in ['symbol', 'tint', 'artwork']) {
+                raw.execute('ALTER TABLE $table DROP COLUMN $column');
+              }
+            }
+            raw.execute('ALTER TABLE categories DROP COLUMN is_default');
+            raw.execute('DROP INDEX event_cash_flow_period');
+            raw.execute('DROP TABLE budgets');
+            raw.execute(
+              'CREATE TABLE budgets(category INTEGER, month INTEGER,amount INTEGER,recurring INTEGER,PRIMARY KEY(category,month))',
+            );
             raw.execute('PRAGMA user_version=10');
           },
         ),
@@ -169,7 +180,7 @@ void main() {
             .single['value'],
         'hi',
       );
-      expect((await db.rows('PRAGMA user_version')).single.values.single, 11);
+      expect((await db.rows('PRAGMA user_version')).single.values.single, 12);
     },
   );
 }

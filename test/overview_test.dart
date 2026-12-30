@@ -38,6 +38,7 @@ void main() {
         var db = Ledger(NativeDatabase(file));
         await db.account('घर', 100000);
         await db.post('expense', 321, 1, category: 1);
+        await db.customStatement('DROP INDEX event_cash_flow_period');
         await db.customStatement('DROP TABLE alerts');
         await db.customStatement('DROP TABLE installments');
         await db.customStatement('DROP TABLE loans');
@@ -48,7 +49,15 @@ void main() {
         await db.customStatement('DROP TABLE cards');
         await db.customStatement('DROP TABLE event_labels');
         await db.customStatement('DROP TABLE labels');
-        for (final c in ['color', 'icon', 'archived']) {
+        for (final c in [
+          'color',
+          'icon',
+          'archived',
+          'is_default',
+          'symbol',
+          'tint',
+          'artwork',
+        ]) {
           await db.customStatement('ALTER TABLE categories DROP COLUMN $c');
         }
         for (final col in [

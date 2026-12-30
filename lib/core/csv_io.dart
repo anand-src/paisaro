@@ -1,6 +1,11 @@
+import 'dart:convert';
+import 'dart:isolate';
+import 'dart:typed_data';
+
 import 'package:csv/csv.dart';
 
 import 'database.dart';
+import 'finance_insights.dart';
 
 /// Canonical export header. Import auto-detection also accepts common aliases.
 const csvHeaders = [
@@ -101,15 +106,37 @@ class CsvPlan {
   });
 }
 
+const maxCsvBytes = 16 * 1024 * 1024;
+
+class CsvLimitException implements Exception {
+  const CsvLimitException();
+}
+
+/// Keep decoding and table construction off the UI isolate.
+Future<CsvTable> parseCsvBytes(Uint8List bytes) async {
+  if (bytes.length > maxCsvBytes) throw const CsvLimitException();
+  return Isolate.run(() => parseCsv(utf8.decode(bytes)));
+}
+
 /// Parses text into a header row plus data rows. A UTF-8 BOM is ignored.
 CsvTable parseCsv(String text) {
   final clean = text
       .replaceFirst('\ufeff', '')
       .replaceAll('\r\n', '\n')
       .replaceAll('\r', '\n');
-  final raw = const CsvDecoder(
+  var cellsRead = 0;
+  var rowsRead = 0;
+  final raw = CsvDecoder(
     fieldDelimiter: ',',
     dynamicTyping: false,
+    fieldTransform: (value, index, _) {
+      // Bound allocations as fields arrive, before constructing all rows.
+      if (index == 0) rowsRead++;
+      if (index >= 128 || rowsRead > 100001 || ++cellsRead > 1000000) {
+        throw const CsvLimitException();
+      }
+      return value;
+    },
   ).convert(clean);
   final rows = <List<String>>[];
   for (final row in raw) {
@@ -199,14 +226,37 @@ String exportHistoryRows(List<Map<String, dynamic>> rows) =>
         }),
     ]);
 
+/// Exports every event matching a Search scope (query, type, account,
+/// category, label, amount and period), using the same filter builder as the
+/// visible Search results. Unlike [exportCsv] this cannot drift from the
+/// on-screen filters because it carries the whole scope.
+Future<String> exportHistoryScope(Ledger db, HistoryScope scope) async {
+  final rows = await db.history(
+    query: scope.query,
+    kind: scope.kind,
+    account: scope.account,
+    category: scope.category,
+    label: scope.label,
+    start: scope.start,
+    end: scope.end,
+    minimum: scope.minimum,
+    maximum: scope.maximum,
+    limit: null,
+  );
+  return exportHistoryRows(rows);
+}
+
 String _date(DateTime date) =>
     '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 
 String _time(DateTime date) =>
     '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
 
-String _amount(int paise) =>
-    '${paise ~/ 100}.${(paise % 100).toString().padLeft(2, '0')}';
+String _amount(int paise) {
+  final sign = paise < 0 ? '-' : '';
+  final value = paise.abs();
+  return '$sign${value ~/ 100}.${(value % 100).toString().padLeft(2, '0')}';
+}
 
 String _text(String value) {
   var text = value.trim();
@@ -237,6 +287,15 @@ Future<CsvPlan> planCsv(Ledger db, CsvTable table, CsvColumnMap map) async {
           as int?;
   int ownerOf(Map<String, dynamic> a) =>
       (a['bank_id'] as int?) ?? a['id'] as int;
+
+  // Card debt changes as rows are planned, so later rows are checked against
+  // the same running balance the atomic import would see.
+  final cardDebt = {
+    for (final row in await db.rows(
+      'SELECT c.account account,-COALESCE(SUM(e.delta),0) debt FROM cards c LEFT JOIN entries e ON e.account=c.account GROUP BY c.account',
+    ))
+      row['account'] as int: row['debt'] as int,
+  };
 
   final parsed = <(int, DateTime, String, int, Map<String, dynamic>, String)>[];
   final invalid = <CsvIssue>[];
@@ -291,13 +350,18 @@ Future<CsvPlan> planCsv(Ledger db, CsvTable table, CsvColumnMap map) async {
     ));
   }
 
-  final days = parsed.map((r) => DateTime(r.$2.year, r.$2.month, r.$2.day));
   // Match each existing transaction at most once. Identical rows in a file
   // can be separate real transactions and must not collapse into one.
   final existing = <_DuplicateKey, int>{};
-  if (days.isNotEmpty) {
-    final first = days.reduce((a, b) => a.isBefore(b) ? a : b);
-    final last = days.reduce((a, b) => a.isAfter(b) ? a : b);
+  if (parsed.isNotEmpty) {
+    var earliest = parsed.first.$2;
+    var last = earliest;
+    for (final entry in parsed) {
+      final date = entry.$2;
+      if (date.isBefore(earliest)) earliest = date;
+      if (date.isAfter(last)) last = date;
+    }
+    final first = DateTime(earliest.year, earliest.month, earliest.day);
     final rows = await db.query(
       "SELECT stamp,kind,amount,source,destination,category,note FROM events WHERE stamp>=? AND stamp<?",
       [
@@ -335,6 +399,10 @@ Future<CsvPlan> planCsv(Ledger db, CsvTable table, CsvColumnMap map) async {
         invalid.add(CsvIssue(number, 'category'));
         continue;
       }
+      if (found['archived'] == 1) {
+        invalid.add(CsvIssue(number, 'category'));
+        continue;
+      }
       category = found['id'] as int;
     }
     int? destination;
@@ -350,6 +418,24 @@ Future<CsvPlan> planCsv(Ledger db, CsvTable table, CsvColumnMap map) async {
         continue;
       }
       destination = target['id'] as int;
+    }
+    final source = accountRow['id'] as int;
+    // Credit cards can only be charged (expenses) or repaid (transfers).
+    if ((kind == 'income' || kind == 'transfer') &&
+        cardDebt.containsKey(source)) {
+      invalid.add(CsvIssue(number, 'account'));
+      continue;
+    }
+    if (kind == 'transfer' &&
+        destination != null &&
+        cardDebt.containsKey(destination)) {
+      if (amount > cardDebt[destination]!) {
+        invalid.add(CsvIssue(number, 'amount'));
+        continue;
+      }
+      cardDebt[destination] = cardDebt[destination]! - amount;
+    } else if (kind == 'expense' && cardDebt.containsKey(source)) {
+      cardDebt[source] = cardDebt[source]! + amount;
     }
     final tags = <int>{};
     for (final raw in cell(map.labels).split(RegExp(r'[|;]'))) {
