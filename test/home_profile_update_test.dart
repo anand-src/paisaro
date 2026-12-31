@@ -61,9 +61,19 @@ void main() {
         await tester.pump();
         await tester.ensureVisible(find.text('Choose profile picture'));
         await tester.tap(find.text('Choose profile picture'));
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 100)),
-        );
+        // Image decoding and storage complete on real time, not the test clock.
+        await tester.pump();
+        for (
+          var i = 0;
+          i < 100 && find.byType(LinearProgressIndicator).evaluate().isNotEmpty;
+          i++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 30)),
+          );
+          await tester.pump();
+        }
+        expect(find.byType(LinearProgressIndicator), findsNothing);
         await tester.pumpAndSettle();
         expect(
           tester

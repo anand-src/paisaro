@@ -10,7 +10,6 @@ import 'package:paisaro_glass/paisaro_glass.dart';
 import '../core/backup_io.dart';
 import '../core/database.dart';
 import '../l10n/app_localizations.dart';
-import 'design.dart';
 
 /// Profile is a local preference, included in financial backups. No account,
 /// remote avatar URL, email verification or storage permission is required.
@@ -168,92 +167,87 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
-  Widget _avatar(BuildContext context, {required bool glass}) {
-    final skin = GlassScope.of(context).skin;
-    final size = glass ? 78.0 : 96.0;
-    final circle = ClipOval(
-      child: SizedBox(
-        width: size,
-        height: size,
-        child: photo == null
-            ? ColoredBox(
-                color: glass
-                    ? skin.accent.withValues(alpha: 0.35)
-                    : Theme.of(context).colorScheme.primaryContainer,
-                child: Center(
-                  child: glass && name.text.trim().isNotEmpty
-                      ? Text(
-                          name.text
-                              .trim()
-                              .split(RegExp(r'\s+'))
-                              .where((part) => part.isNotEmpty)
-                              .take(2)
-                              .map((part) => part.substring(0, 1))
-                              .join()
-                              .toUpperCase(),
-                          style: glassText(
-                            31,
-                            weight: FontWeight.w600,
-                            spacing: -0.18,
-                          ),
-                        )
-                      : Icon(
-                          Icons.person_outline,
-                          size: glass ? 36 : 48,
-                          color: glass ? Colors.white : null,
-                        ),
+  Widget _avatar(BuildContext context) {
+    final scope = GlassScope.of(context);
+    final accent = scope.skin.accent;
+    final initials = name.text
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .take(2)
+        .map((part) => part.characters.first)
+        .join()
+        .toUpperCase();
+    final fallback = initials.isEmpty
+        ? Icon(Icons.person_outline_rounded, size: 44, color: scope.link)
+        : Padding(
+            padding: const EdgeInsets.all(12),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                initials,
+                style: glassText(
+                  32,
+                  weight: FontWeight.w600,
+                  color: scope.link,
                 ),
-              )
-            : Image.memory(
-                photo!,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) =>
-                    const Icon(Icons.person_outline, size: 48),
               ),
-      ),
-    );
-    if (!glass) return Center(child: circle);
-    return SizedBox(
-      height: 140,
-      child: Center(
+            ),
+          );
+    return Center(
+      child: GlassTap(
+        label: s.profilePhoto,
+        onTap: busy ? null : _photo,
         child: Stack(
-          alignment: Alignment.center,
           children: [
             Container(
-              width: 138,
-              height: 138,
+              width: 108,
+              height: 108,
+              padding: const EdgeInsets.all(5),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+                border: Border.all(color: accent.withValues(alpha: .45)),
+                boxShadow: [
+                  BoxShadow(
+                    color: accent.withValues(alpha: .1),
+                    blurRadius: 24,
+                  ),
+                ],
+              ),
+              child: ClipOval(
+                child: ColoredBox(
+                  color: Color.alphaBlend(
+                    accent.withValues(alpha: .14),
+                    scope.light ? Colors.white : scope.skin.paper,
+                  ),
+                  child: photo == null
+                      ? fallback
+                      : Image.memory(
+                          photo!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => fallback,
+                        ),
+                ),
               ),
             ),
-            Container(
-              width: 104,
-              height: 104,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
-              ),
-            ),
-            GestureDetector(onTap: busy ? null : _photo, child: circle),
             Positioned(
-              right: 24,
-              bottom: 32,
-              child: GestureDetector(
-                onTap: busy ? null : _photo,
-                child: Container(
-                  width: 29,
-                  height: 29,
-                  decoration: BoxDecoration(
-                    color: skin.accent,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.106),
-                    ),
+              right: 0,
+              bottom: 0,
+              child: Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: scope.light ? scope.link : accent,
+                  border: Border.all(
+                    width: 2,
+                    color: scope.light ? scope.lightCanvas : scope.skin.canvas,
                   ),
-                  child: const Center(
-                    child: GlassGlyph('g035ba9179', size: 16),
-                  ),
+                ),
+                child: const Icon(
+                  Icons.camera_alt_outlined,
+                  size: 18,
+                  color: Colors.white,
                 ),
               ),
             ),
@@ -276,24 +270,10 @@ class _ProfilePageState extends State<ProfilePage> {
     VoidCallback? onChanged,
     bool email = false,
   }) {
-    if (widget.onContinue != null) {
-      return TextFormField(
-        controller: controller,
-        enabled: !busy,
-        maxLength: maxLength,
-        keyboardType: keyboardType,
-        textCapitalization: capitalization ?? TextCapitalization.none,
-        textInputAction: action,
-        onFieldSubmitted: onSubmitted == null ? null : (_) => onSubmitted(),
-        onChanged: onChanged == null ? null : (_) => onChanged(),
-        decoration: InputDecoration(labelText: label),
-        validator: validator,
-      );
-    }
     return GlassPanel(
       light: true,
       radius: 17,
-      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -315,7 +295,8 @@ class _ProfilePageState extends State<ProfilePage> {
             onFieldSubmitted: onSubmitted == null ? null : (_) => onSubmitted(),
             onChanged: onChanged == null ? null : (_) => onChanged(),
             validator: validator,
-            style: glassText(15),
+            cursorColor: GlassScope.of(context).link,
+            style: glassText(16, color: GlassScope.of(context).ink),
             decoration: GlassInputDecoration(
               isDense: true,
               counterText: '',
@@ -340,40 +321,33 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    final glass = widget.onContinue == null;
-    final skin = GlassScope.of(context).skin;
+    final scope = GlassScope.of(context);
+    final accent = scope.light ? scope.link : scope.skin.accent;
     final body = loading
-        ? const Center(child: CircularProgressIndicator())
+        ? Center(child: CircularProgressIndicator(color: scope.link))
         : Form(
             key: form,
             child: ListView(
-              padding: glass
-                  ? const EdgeInsets.fromLTRB(20, 14, 20, 24)
-                  : Brand.inset,
+              padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
               children: [
-                if (!glass) const SizedBox(height: 16),
-                _avatar(context, glass: glass),
-                if (glass)
-                  Center(
-                    child: TextButton(
-                      onPressed: busy ? null : _photo,
-                      child: Text(
-                        s.profilePhoto,
-                        style: glassText(
-                          13.5,
-                          weight: FontWeight.w500,
-                          color: GlassScope.of(context).link,
-                        ),
+                _avatar(context),
+                const SizedBox(height: 4),
+                Center(
+                  child: TextButton(
+                    style: TextButton.styleFrom(foregroundColor: scope.link),
+                    onPressed: busy ? null : _photo,
+                    child: Text(
+                      s.profilePhoto,
+                      textAlign: TextAlign.center,
+                      style: glassText(
+                        14,
+                        weight: FontWeight.w600,
+                        color: scope.link,
                       ),
                     ),
-                  )
-                else
-                  TextButton.icon(
-                    onPressed: busy ? null : _photo,
-                    icon: const Icon(Icons.add_photo_alternate_outlined),
-                    label: Text(s.profilePhoto),
                   ),
-                const SizedBox(height: 14),
+                ),
+                const SizedBox(height: 16),
                 _field(
                   context,
                   controller: name,
@@ -409,25 +383,15 @@ class _ProfilePageState extends State<ProfilePage> {
                         ? null
                         : s.profileEmailError,
                   ),
-                if (glass) const SizedBox(height: 14),
-                if (glass)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4),
-                    child: Text(
-                      s.profileLocalHelp,
-                      style: glassText(
-                        12.5,
-                        family: 'Inter',
-                        color: GlassScope.of(context).secondaryInk,
-                        spacing: 0.01,
-                      ),
-                    ),
-                  )
-                else
-                  Text(
-                    s.profileLocalHelp,
-                    style: Theme.of(context).textTheme.bodySmall,
+                const SizedBox(height: 16),
+                Text(
+                  s.profileLocalHelp,
+                  style: glassText(
+                    13,
+                    family: 'Inter',
+                    color: scope.secondaryInk,
                   ),
+                ),
                 if (error != null)
                   Semantics(
                     liveRegion: true,
@@ -435,83 +399,59 @@ class _ProfilePageState extends State<ProfilePage> {
                       padding: const EdgeInsets.only(top: 10),
                       child: Text(
                         error!,
-                        style: glass
-                            ? glassText(
-                                12.5,
-                                family: 'Inter',
-                                color: GlassScope.of(context).negative,
-                              )
-                            : TextStyle(
-                                color: Theme.of(context).colorScheme.error,
-                              ),
+                        style: glassText(13, color: scope.negative),
                       ),
                     ),
                   ),
                 const SizedBox(height: 24),
-                if (glass)
-                  SizedBox(
-                    width: double.infinity,
-                    height: 55,
-                    child: FilledButton(
-                      onPressed: busy || name.text.trim().isEmpty
-                          ? null
-                          : _save,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: skin.accent,
-                        foregroundColor: Colors.white,
-                        shape: const StadiumBorder(),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const GlassGlyph('g38e28494f', size: 20),
-                          const SizedBox(width: 9),
-                          Text(
-                            s.save,
-                            style: glassText(
-                              16,
-                              family: 'DM',
-                              weight: FontWeight.w600,
-                              spacing: -0.3,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                else
-                  FilledButton(
-                    onPressed: busy || name.text.trim().isEmpty ? null : _save,
-                    child: Text(s.save),
+                FilledButton(
+                  onPressed: busy || name.text.trim().isEmpty ? null : _save,
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 56),
+                    backgroundColor: accent,
+                    foregroundColor: Colors.white,
+                    disabledBackgroundColor: scope.ink.withValues(alpha: .10),
+                    disabledForegroundColor: scope.secondaryInk,
+                    shape: const StadiumBorder(),
                   ),
-                if (busy) const LinearProgressIndicator(),
+                  child: Text(
+                    s.save,
+                    style: glassText(16, weight: FontWeight.w600),
+                  ),
+                ),
+                if (busy) LinearProgressIndicator(color: scope.link),
                 const SizedBox(height: 32),
               ],
             ),
           );
-    return Scaffold(
-      backgroundColor: glass ? Colors.transparent : null,
-      appBar: AppBar(
-        automaticallyImplyLeading: widget.onContinue == null,
-        backgroundColor: glass ? Colors.transparent : null,
-        title: Text(
-          widget.onContinue == null ? s.editProfile : s.welcomeToPaisaro,
-        ),
-        actions: [
-          if (widget.onLanguage != null)
-            PopupMenuButton<String>(
-              tooltip: s.language,
-              initialValue: Localizations.localeOf(context).languageCode,
-              onSelected: widget.onLanguage,
-              itemBuilder: (_) => [
-                PopupMenuItem(value: 'en', child: Text(s.english)),
-                PopupMenuItem(value: 'hi', child: Text(s.hindi)),
-              ],
-              icon: const Icon(Icons.translate_rounded),
+    return GlassCanvas(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          automaticallyImplyLeading: widget.onContinue == null,
+          backgroundColor: Colors.transparent,
+          title: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              widget.onContinue == null ? s.editProfile : s.welcomeToPaisaro,
             ),
-        ],
+          ),
+          actions: [
+            if (widget.onLanguage != null)
+              PopupMenuButton<String>(
+                tooltip: s.language,
+                initialValue: Localizations.localeOf(context).languageCode,
+                onSelected: widget.onLanguage,
+                itemBuilder: (_) => [
+                  PopupMenuItem(value: 'en', child: Text(s.english)),
+                  PopupMenuItem(value: 'hi', child: Text(s.hindi)),
+                ],
+                icon: const Icon(Icons.translate_rounded),
+              ),
+          ],
+        ),
+        body: body,
       ),
-      body: glass ? GlassCanvas(child: body) : body,
     );
   }
 }

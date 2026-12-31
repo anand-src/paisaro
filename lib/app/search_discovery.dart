@@ -400,13 +400,20 @@ class _SearchDiscoveryPageState extends State<SearchDiscoveryPage> {
           runSpacing: 8,
           children: [
             PopupMenuButton<DiscoveryPeriod>(
-            tooltip: 'Period',
-            onSelected: choosePeriod,
-            itemBuilder: (_) => [for (final p in DiscoveryPeriod.values) PopupMenuItem(value:p, child:Text(periodTitle(p)))],
-            child: IgnorePointer(child:_SearchChip(label:periodTitle(period), onTap:filters))),
-            _SearchChip(label: kindLabel, onTap: filters),
-            _SearchChip(label: accountName ?? s.allAccounts, onTap: filters),
-            _SearchChip(
+              tooltip: 'Period',
+              onSelected: choosePeriod,
+              itemBuilder: (_) => [
+                for (final p in DiscoveryPeriod.values)
+                  PopupMenuItem(value: p, child: Text(periodTitle(p))),
+              ],
+              child: SearchFilterChip(label: periodTitle(period)),
+            ),
+            SearchFilterChip(label: kindLabel, onTap: filters),
+            SearchFilterChip(
+              label: accountName ?? s.allAccounts,
+              onTap: filters,
+            ),
+            SearchFilterChip(
               label: s.viewAll,
               onTap: () {
                 searchFocus.unfocus();
@@ -443,7 +450,11 @@ class _SearchDiscoveryPageState extends State<SearchDiscoveryPage> {
                     as int? ??
                 rows.length;
             if ((waiting || failed) && rows.isEmpty) {
-              return AsyncContentPlaceholder(failed: failed, onRetry: reload, child: const SizedBox(height:260));
+              return AsyncContentPlaceholder(
+                failed: failed,
+                onRetry: reload,
+                child: const SizedBox(height: 260),
+              );
             }
             if (rows.isEmpty) {
               return _EmptySearch(
@@ -489,7 +500,9 @@ class _SearchDiscoveryPageState extends State<SearchDiscoveryPage> {
                         children: [
                           Expanded(
                             child: Text(
-                              query.isEmpty ? s.allAccounts : query,
+                              query.isEmpty
+                                  ? (accountName ?? s.allAccounts)
+                                  : query,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: accountMuted(context, 12),
@@ -542,14 +555,23 @@ class _SearchDiscoveryPageState extends State<SearchDiscoveryPage> {
                   const SizedBox(height: 10),
                   GlassAction(
                     text: 'Export matches',
-                    leading: const GlassGlyph('g5b9e078a0', size: 19),
+                    leading: const Icon(
+                      Icons.file_download_outlined,
+                      size: 20,
+                      color: Colors.white,
+                    ),
                     onPressed: () => widget.onExport!(scope),
                   ),
                 ],
               ],
             );
             if (waiting || failed) {
-              return AsyncContentPlaceholder(key: const ValueKey('search-pending'), failed: failed, onRetry: reload, child: results);
+              return AsyncContentPlaceholder(
+                key: const ValueKey('search-pending'),
+                failed: failed,
+                onRetry: reload,
+                child: results,
+              );
             }
             return results;
           },
@@ -565,29 +587,6 @@ class _SearchDiscoveryPageState extends State<SearchDiscoveryPage> {
     HistoryOrder.lowest => s.lowestFirst,
     HistoryOrder.name => s.transactionName,
   };
-}
-
-class _SearchChip extends StatelessWidget {
-  const _SearchChip({required this.label, required this.onTap});
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => GlassTap(
-    onTap: onTap,
-    label: label,
-    child: GlassPanel(
-      light: true,
-      radius: 24,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-      child: Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: accountText(12.5, weight: FontWeight.w500),
-      ),
-    ),
-  );
 }
 
 class SearchResultCell extends StatelessWidget {
@@ -630,20 +629,33 @@ class SearchResultCell extends StatelessWidget {
     return AccountCell(
       title: categoryName(title),
       subtitle: '${row['account'] ?? ''} · $time',
-      leadingWidget: CategoryGlyph(
-        title,
-        size: 37,
-        artwork: row['category_artwork'] as String?,
-        symbol: row['category_symbol'] as int?,
-        tintOverride: row['category_tint'] is int
-            ? Color(row['category_tint'] as int)
-            : row['category_color'] is int
-            ? Brand.categoryPalette[(row['category_color'] as int) % 5]
-            : null,
-        iconOverride: categoryIconFor(
+      leadingWidget: Container(
+        width: 37,
+        height: 37,
+        alignment: Alignment.center,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: GlassScope.of(context).ink.withValues(alpha: .06),
+          borderRadius: BorderRadius.circular(13),
+        ),
+        child: CategoryGlyph(
           title,
-          row['category_icon'] as int? ?? 0,
-          Theme.of(context).colorScheme,
+          size:
+              row['category_artwork'] != null || row['category_symbol'] != null
+              ? 22
+              : 34,
+          artwork: row['category_artwork'] as String?,
+          symbol: row['category_symbol'] as int?,
+          tintOverride: row['category_tint'] is int
+              ? Color(row['category_tint'] as int)
+              : row['category_color'] is int
+              ? Brand.categoryPalette[(row['category_color'] as int) % 5]
+              : null,
+          iconOverride: categoryIconFor(
+            title,
+            row['category_icon'] as int? ?? 0,
+            Theme.of(context).colorScheme,
+          ),
         ),
       ),
       trailing: Text(
@@ -821,7 +833,8 @@ class _SortResultsPageState extends State<SortResultsPage> {
                   children: [
                     for (final value in HistoryOrder.values)
                       AccountCell(
-                        title: labels[value]!, leadingWidget: const Icon(Icons.sort, size:18),
+                        title: labels[value]!,
+                        leadingWidget: const Icon(Icons.sort, size: 18),
                         onTap: () => setState(() => order = value),
                         trailing: order == value
                             ? GlassGlyph(

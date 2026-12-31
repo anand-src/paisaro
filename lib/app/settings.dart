@@ -13,9 +13,7 @@ import 'app_version.dart';
 import 'appearance_page.dart';
 import 'data_tools.dart';
 import 'design.dart';
-import 'glass_icon.dart';
 import 'lock.dart';
-import 'opening.dart';
 import 'pin_panel.dart';
 import 'prefs.dart';
 import 'profile.dart';
@@ -43,7 +41,7 @@ class SettingsPage extends ConsumerStatefulWidget {
 class _SettingsPageState extends ConsumerState<SettingsPage> {
   AppLocalizations get s => AppLocalizations.of(context);
   late bool _hidden = widget.hidden;
-  late final List<Map<String, dynamic>> _accounts = widget.accounts;
+  late List<Map<String, dynamic>> _accounts = widget.accounts;
   bool _opaqueNavigation = false;
   String _profileName = '';
   Uint8List? _profilePhoto;
@@ -86,11 +84,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final changed = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) => _ProfileOverviewPage(
-          db: widget.db,
-          opaqueNavigation: _opaqueNavigation,
-          onChanged: widget.onChanged,
-        ),
+        builder: (_) =>
+            _ProfileOverviewPage(db: widget.db, onChanged: widget.onChanged),
       ),
     );
     if (!mounted || changed != true) return;
@@ -110,11 +105,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   Future<void> _save(String key, String value) async {
     await widget.db.setting(key, value);
-    if (key == 'glass_skin') {
-      await StartupSkinHint.write(
-        value == 'cobalt' ? GlassSkin.cobalt : GlassSkin.ruby,
-      );
-    }
     if (mounted && key == 'hidden') {
       setState(() => _hidden = value == 'true');
     }
@@ -140,340 +130,350 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         .split(RegExp(r'\s+'))
         .where((part) => part.isNotEmpty)
         .take(2);
-    return parts.map((part) => part.substring(0, 1)).join().toUpperCase();
+    return parts.map((part) => part.characters.first).join().toUpperCase();
   }
 
-  Widget _group(String title, List<Widget> children) => Padding(
-    padding: const EdgeInsets.only(bottom: 14),
+  Future<void> _open(Widget page, {bool refresh = false}) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+    if (!mounted || !refresh) return;
+    final accounts = await widget.db.accountBalances(DateTime.now());
+    final settings = await widget.db.rows(
+      "SELECT key,value FROM settings WHERE key IN ('hidden','opaque_navigation')",
+    );
+    final values = {for (final row in settings) row['key']: row['value']};
+    if (!mounted) return;
+    setState(() {
+      _accounts = accounts;
+      if (values.containsKey('hidden')) _hidden = values['hidden'] == 'true';
+      _opaqueNavigation = values['opaque_navigation'] == 'true';
+    });
+    await _loadProfile();
+  }
+
+  GlassScope get scope => GlassScope.of(context);
+  bool get compact =>
+      MediaQuery.textScalerOf(context).scale(15) * 14 >
+      MediaQuery.sizeOf(context).width - 80;
+
+  Widget _group(String? title, List<Widget> children) => Padding(
+    padding: const EdgeInsets.only(bottom: 24),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(2, 10, 2, 8),
-          child: Text(
-            title,
-            style: glassText(16, weight: FontWeight.w600, spacing: -0.45),
+        if (title != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              title,
+              style: glassText(16, weight: FontWeight.w600, color: scope.ink),
+            ),
           ),
-        ),
         GlassPanel(
           light: true,
-          radius: 23,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
-          child: Column(
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0)
-                  Divider(
-                    height: 1,
-                    indent: 49,
-                    color: Colors.white.withValues(alpha: 0.09),
-                  ),
-                // ListTile paints ink on the nearest Material; without this
-                // transparent one the panel's decorated background hides it.
-                Material(type: MaterialType.transparency, child: children[i]),
+          radius: 20,
+          padding: EdgeInsets.zero,
+          child: Material(
+            type: MaterialType.transparency,
+            borderRadius: BorderRadius.circular(20),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (var i = 0; i < children.length; i++) ...[
+                  if (i > 0)
+                    Divider(
+                      height: 1,
+                      indent: compact ? 16 : 64,
+                      endIndent: 16,
+                      color: scope.hairline,
+                    ),
+                  children[i],
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ],
     ),
   );
 
+  Widget _icon(IconData icon, {bool danger = false}) {
+    final color = danger ? scope.negative : scope.link;
+    return Container(
+      width: 36,
+      height: 36,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .10),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Icon(icon, size: 20, color: color),
+    );
+  }
+
+  Widget _row(
+    IconData icon,
+    String title,
+    VoidCallback action, {
+    String? detail,
+    Widget? trailing,
+    bool danger = false,
+  }) => ListTile(
+    leading: compact ? null : _icon(icon, danger: danger),
+    title: Text(
+      title,
+      style: danger
+          ? glassText(15, weight: FontWeight.w600, color: scope.negative)
+          : null,
+    ),
+    subtitle: detail == null
+        ? null
+        : Text(detail, maxLines: 2, overflow: TextOverflow.ellipsis),
+    trailing:
+        trailing ??
+        Icon(Icons.chevron_right_rounded, size: 20, color: scope.secondaryInk),
+    onTap: action,
+  );
+
   @override
   Widget build(BuildContext context) {
-    final defaultAccount = _accounts
-        .where((a) => a['preferred'] == 1)
-        .firstOrNull?['name'];
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        title: Text(s.settings),
+    final active = _accounts.where((a) => a['archived'] == 0);
+    final defaultAccount =
+        active.where((a) => a['preferred'] == 1).firstOrNull ??
+        active.firstOrNull;
+    final mode = [s.system, s.light, s.dark][ref.watch(appearance).index];
+    final colour = ref.watch(glassSkin) == GlassSkin.ruby
+        ? s.rubyBlack
+        : s.cobaltBlue;
+    final fallback = _profileName.isEmpty
+        ? Icon(Icons.person_outline_rounded, color: scope.link)
+        : Padding(
+            padding: const EdgeInsets.all(6),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                _initials(_profileName),
+                style: glassText(
+                  16,
+                  color: scope.link,
+                  weight: FontWeight.w600,
+                ),
+              ),
+            ),
+          );
+    return GlassCanvas(
+      child: Scaffold(
         backgroundColor: Colors.transparent,
-      ),
-      body: GlassCanvas(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-          children: [
-            _group(s.localProfile, [
-              ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: Theme.of(context).colorScheme.primary
-                      .withValues(alpha: .18),
-                  child: _profilePhoto == null
-                      ? _profileName.trim().isEmpty
-                            ? const Icon(Icons.person_outline)
-                            : Text(
-                                _initials(_profileName),
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                  color: Theme.of(context).colorScheme.primary,
+        appBar: AppBar(
+          title: Text(
+            s.settings,
+            style: glassText(22, weight: FontWeight.w600, color: scope.ink),
+          ),
+          foregroundColor: scope.ink,
+          backgroundColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+        ),
+        body: SafeArea(
+          top: false,
+          child: SwitchTheme(
+            data: SwitchThemeData(
+              thumbColor: WidgetStateProperty.resolveWith(
+                (states) => states.contains(WidgetState.selected)
+                    ? Colors.white
+                    : scope.secondaryInk,
+              ),
+              trackColor: WidgetStateProperty.resolveWith(
+                (states) => states.contains(WidgetState.selected)
+                    ? (scope.light ? scope.link : scope.skin.accent)
+                    : scope.ink.withValues(alpha: .10),
+              ),
+              trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
+            ),
+            child: ListTileTheme(
+              data: ListTileThemeData(
+                minTileHeight: 60,
+                minLeadingWidth: 36,
+                horizontalTitleGap: 12,
+                minVerticalPadding: 12,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                titleTextStyle: glassText(
+                  15,
+                  weight: FontWeight.w600,
+                  color: scope.ink,
+                ),
+                subtitleTextStyle: glassText(
+                  13,
+                  family: 'Inter',
+                  color: scope.secondaryInk,
+                ),
+              ),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                children: [
+                  _group(null, [
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      minVerticalPadding: 8,
+                      leading: Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: scope.link.withValues(alpha: .12),
+                          border: Border.all(
+                            color: scope.link.withValues(alpha: .35),
+                          ),
+                        ),
+                        child: ClipOval(
+                          child: _profilePhoto == null
+                              ? fallback
+                              : Image.memory(
+                                  _profilePhoto!,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => fallback,
                                 ),
-                              )
-                      : ClipOval(
-                          child: Image.memory(
-                            _profilePhoto!,
-                            width: 40,
-                            height: 40,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) =>
-                                const Icon(Icons.person_outline),
-                          ),
                         ),
-                ),
-                title: Text(
-                  _profileName.isEmpty ? s.localProfile : _profileName,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _openProfile,
-              ),
-            ]),
-            _group(s.appearanceAndLanguage, [
-              ListTile(
-                leading: const GlassIcon(Icons.palette_outlined, size: 32),
-                title: Text(s.appearance),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => AppearancePage(
-                        db: widget.db,
-                        opaqueNavigation: _opaqueNavigation,
-                        onChanged: widget.onChanged,
+                      ),
+                      title: Text(
+                        _profileName.isEmpty ? s.localProfile : _profileName,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: glassText(
+                          17,
+                          weight: FontWeight.w600,
+                          color: scope.ink,
+                        ),
+                      ),
+                      subtitle: _profileName.isEmpty
+                          ? null
+                          : Text(s.localProfile),
+                      trailing: Icon(
+                        Icons.chevron_right_rounded,
+                        color: scope.secondaryInk,
+                        size: 20,
+                      ),
+                      onTap: _openProfile,
+                    ),
+                  ]),
+                  _group(s.preferences, [
+                    _row(
+                      Icons.palette_outlined,
+                      s.appearance,
+                      () => _open(
+                        AppearancePage(
+                          db: widget.db,
+                          onChanged: widget.onChanged,
+                        ),
+                      ),
+                      detail: '$mode · $colour',
+                    ),
+                    _row(
+                      Icons.language_rounded,
+                      s.language,
+                      () => _open(LanguagePage(db: widget.db)),
+                      detail: ref.watch(language) == 'hi' ? s.hindi : s.english,
+                    ),
+                    SwitchListTile(
+                      secondary: compact ? null : _icon(Icons.layers_outlined),
+                      title: Text(s.opaqueNavigation),
+                      subtitle: Text(s.opaqueNavigationHelp),
+                      value: _opaqueNavigation,
+                      onChanged: (v) =>
+                          _save('opaque_navigation', v.toString()),
+                    ),
+                    _row(
+                      Icons.notifications_outlined,
+                      s.notifications,
+                      () async {
+                        await _open(
+                          AlertsPage(
+                            db: widget.db,
+                            money: widget.money,
+                            category: widget.category,
+                            onChanged: widget.onChanged,
+                          ),
+                        );
+                        if (mounted) await widget.onChanged();
+                      },
+                    ),
+                  ]),
+                  _group(s.accounts, [
+                    _row(
+                      Icons.star_outline_rounded,
+                      s.defaultAccount,
+                      () => _open(
+                        DefaultAccountPage(
+                          db: widget.db,
+                          accounts: _accounts,
+                          onChanged: widget.onChanged,
+                        ),
+                        refresh: true,
+                      ),
+                      detail:
+                          defaultAccount?['name'] as String? ?? s.noAccountsYet,
+                    ),
+                    _row(
+                      Icons.visibility_outlined,
+                      s.showAmounts,
+                      () => _open(
+                        AmountPrivacyPage(
+                          db: widget.db,
+                          hidden: _hidden,
+                          accounts: _accounts,
+                          onChanged: widget.onChanged,
+                        ),
+                        refresh: true,
+                      ),
+                      trailing: Switch(
+                        value: !_hidden,
+                        onChanged: (v) => _save('hidden', (!v).toString()),
                       ),
                     ),
-                  );
-                  if (mounted) setState(() {});
-                },
-              ),
-              ListTile(
-                leading: const GlassIcon(Icons.language, size: 32),
-                title: Text(s.language),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => LanguagePage(db: widget.db),
-                  ),
-                ),
-              ),
-              ListTile(
-                leading: const GlassIcon(Icons.brightness_6_outlined, size: 32),
-                title: Text(s.appearance),
-                trailing: DropdownButton<ThemeMode>(
-                  value: ref.watch(appearance),
-                  items: ThemeMode.values
-                      .map(
-                        (v) => DropdownMenuItem(
-                          value: v,
-                          child: Text([s.system, s.light, s.dark][v.index]),
+                  ]),
+                  _group(s.securityAndData, [
+                    _row(Icons.lock_outline_rounded, s.appLock, () async {
+                      await _open(const LockSettingsPage());
+                      if (mounted) await widget.onChanged();
+                    }),
+                    _row(Icons.storage_rounded, s.dataManagement, () async {
+                      await _open(
+                        DataManagementPage(
+                          db: widget.db,
+                          onChanged: widget.onChanged,
+                          category: widget.category,
+                          hidden: _hidden,
                         ),
-                      )
-                      .toList(),
-                  onChanged: (v) {
-                    if (v == null) return;
-                    ref.read(appearance.notifier).change(v);
-                    _save('theme', v.name);
-                  },
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            s.glassColour,
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                        ),
-                        Text(
-                          s.glassPreview,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurfaceVariant,
-                          ),
-                        ),
-                      ],
+                        refresh: true,
+                      );
+                      if (mounted) await widget.onChanged();
+                    }, detail: s.dataAndBackup),
+                  ]),
+                  _group(s.legal, [
+                    _row(
+                      Icons.privacy_tip_outlined,
+                      s.privacyTerms,
+                      () => _open(const PrivacyTermsPage()),
                     ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: GlassSkinChoiceCard(
-                            skin: GlassSkin.ruby,
-                            label: s.rubyBlack,
-                            selected: ref.watch(glassSkin) == GlassSkin.ruby,
-                            onTap: () {
-                              ref
-                                  .read(glassSkin.notifier)
-                                  .change(GlassSkin.ruby);
-                              _save('glass_skin', 'ruby');
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: GlassSkinChoiceCard(
-                            skin: GlassSkin.cobalt,
-                            label: s.cobaltBlue,
-                            selected: ref.watch(glassSkin) == GlassSkin.cobalt,
-                            onTap: () {
-                              ref
-                                  .read(glassSkin.notifier)
-                                  .change(GlassSkin.cobalt);
-                              _save('glass_skin', 'cobalt');
-                            },
-                          ),
-                        ),
-                      ],
+                    _row(
+                      Icons.info_outline_rounded,
+                      s.aboutPaisaro,
+                      () => _open(const AboutPage()),
                     ),
-                  ],
-                ),
-              ),
-            ]),
-            _group(s.navigation, [
-              SwitchListTile(
-                secondary: const GlassIcon(Icons.layers_outlined, size: 32),
-                title: Text(s.opaqueNavigation),
-                subtitle: Text(s.opaqueNavigationHelp),
-                value: _opaqueNavigation,
-                onChanged: (v) => _save('opaque_navigation', v.toString()),
-              ),
-            ]),
-            _group(s.accounts, [
-              ListTile(
-                leading: const GlassIcon(Icons.star_outline, size: 32),
-                title: Text(s.defaultAccount),
-                subtitle: Text(defaultAccount ?? '—'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => DefaultAccountPage(
-                      db: widget.db,
-                      accounts: _accounts,
-                      onChanged: widget.onChanged,
+                  ]),
+                  _group(s.destructiveActions, [
+                    _row(
+                      Icons.delete_outline_rounded,
+                      s.eraseAllData,
+                      _erase,
+                      danger: true,
                     ),
-                  ),
-                ),
+                  ]),
+                ],
               ),
-              ListTile(
-                leading: const GlassIcon(Icons.visibility_outlined, size: 32),
-                title: Text(s.showAmounts),
-                trailing: Switch(
-                  value: !_hidden,
-                  onChanged: (v) => _save('hidden', (!v).toString()),
-                ),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => AmountPrivacyPage(
-                      db: widget.db,
-                      hidden: _hidden,
-                      accounts: _accounts,
-                      onChanged: widget.onChanged,
-                    ),
-                  ),
-                ),
-              ),
-            ]),
-            _group(s.security, [
-              ListTile(
-                leading: const GlassIcon(
-                  Icons.notifications_outlined,
-                  size: 32,
-                ),
-                title: Text(s.notifications),
-                onTap: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => AlertsPage(
-                        db: widget.db,
-                        money: widget.money,
-                        category: widget.category,
-                        onChanged: widget.onChanged,
-                      ),
-                    ),
-                  );
-                  await widget.onChanged();
-                },
-              ),
-              ListTile(
-                leading: const GlassIcon(Icons.lock_outline, size: 32),
-                title: Text(s.appLock),
-                onTap: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const LockSettingsPage()),
-                  );
-                  await widget.onChanged();
-                },
-              ),
-            ]),
-            _group(s.dataManagement, [
-              ListTile(
-                leading: const GlassIcon(Icons.storage_outlined, size: 32),
-                title: Text(s.dataManagement),
-                subtitle: Text(s.dataAndBackup),
-                onTap: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => DataManagementPage(
-                        db: widget.db,
-                        onChanged: widget.onChanged,
-                        category: widget.category,
-                        hidden: _hidden,
-                      ),
-                    ),
-                  );
-                  await widget.onChanged();
-                },
-              ),
-            ]),
-            _group(s.destructiveActions, [
-              ListTile(
-                leading: Icon(
-                  Icons.delete_forever_outlined,
-                  color: Theme.of(context).colorScheme.error,
-                ),
-                title: Text(
-                  s.eraseAllData,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-                onTap: _erase,
-              ),
-            ]),
-            _group(s.legal, [
-              ListTile(
-                leading: const Icon(Icons.privacy_tip_outlined),
-                title: Text(s.privacyTerms),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const PrivacyTermsPage()),
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.info_outline),
-                title: Text(s.aboutPaisaro),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const AboutPage()),
-                ),
-              ),
-            ]),
-          ],
+            ),
+          ),
         ),
       ),
     );
@@ -614,70 +614,97 @@ class _LockSettingsPageState extends State<LockSettingsPage> {
                       light: true,
                       radius: 23,
                       padding: const EdgeInsets.symmetric(vertical: 3),
-                      child: Column(
-                        children: [
-                          SwitchListTile(
-                            secondary: const Icon(Icons.lock_outline),
-                            title: Text(s.appLock),
-                            subtitle: Text(s.lockDoesNotEncrypt),
-                            value: config.enabled,
-                            onChanged: (value) => _secure(() => _toggle(value)),
-                          ),
-                          ListTile(
-                            leading: const Icon(Icons.dialpad),
-                            title: Text(config.hasPin ? s.changePin : s.setPin),
-                            onTap: () => _secure(() async {
-                              final pin = await _askPin(change: config.hasPin);
-                              if (pin == null) return;
-                              await storePin(pin);
-                              await _load();
-                            }),
-                          ),
-                          SwitchListTile(
-                            secondary: const Icon(Icons.fingerprint),
-                            title: Text(s.biometrics),
-                            value: config.biometric,
-                            onChanged: config.enabled
-                                ? (value) => _secure(() => _biometrics(value))
-                                : null,
-                          ),
-                          ListTile(
-                            leading: const Icon(Icons.timer_outlined),
-                            title: Text(s.lockAfter),
-                            trailing: DropdownButton<int>(
-                              value: config.timeout.inSeconds,
-                              items: [
-                                for (final seconds in {
-                                  0,
-                                  30,
-                                  60,
-                                  300,
-                                  900,
-                                  config.timeout.inSeconds,
-                                })
-                                  DropdownMenuItem(
-                                    value: seconds,
-                                    child: Text(
-                                      seconds == 0
-                                          ? s.immediately
-                                          : seconds == 30
-                                          ? s.lockThirtySeconds
-                                          : '${seconds ~/ 60} ${s.minutes}',
-                                    ),
-                                  ),
-                              ],
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: Column(
+                          children: [
+                            SwitchListTile(
+                              activeTrackColor: GlassScope.of(context)
+                                  .skin
+                                  .accent,
+                              activeThumbColor: Colors.white,
+                              secondary: const Icon(Icons.lock_outline),
+                              title: Text(s.appLock),
+                              subtitle: Text(s.lockDoesNotEncrypt),
+                              value: config.enabled,
+                              onChanged: (value) =>
+                                  _secure(() => _toggle(value)),
+                            ),
+                            ListTile(
+                              leading: const Icon(Icons.dialpad),
+                              title: Text(
+                                config.hasPin ? s.changePin : s.setPin,
+                              ),
+                              onTap: () => _secure(() async {
+                                final pin = await _askPin(
+                                  change: config.hasPin,
+                                );
+                                if (pin == null) return;
+                                await storePin(pin);
+                                await _load();
+                              }),
+                            ),
+                            SwitchListTile(
+                              activeTrackColor: GlassScope.of(context)
+                                  .skin
+                                  .accent,
+                              activeThumbColor: Colors.white,
+                              secondary: const Icon(Icons.fingerprint),
+                              title: Text(s.biometrics),
+                              value: config.biometric,
                               onChanged: config.enabled
-                                  ? (v) async {
-                                      if (v == null) return;
-                                      await _secure(() async {
-                                        await saveLockConfig(timeoutSeconds: v);
-                                        await _load();
-                                      });
-                                    }
+                                  ? (value) => _secure(() => _biometrics(value))
                                   : null,
                             ),
-                          ),
-                        ],
+                            ListTile(
+                              leading: const Icon(Icons.timer_outlined),
+                              title: Text(s.lockAfter),
+                              subtitle: DropdownButton<int>(
+                                isExpanded: true,
+                                underline: const SizedBox.shrink(),
+                                style: glassText(
+                                  14,
+                                  color: GlassScope.of(context).link,
+                                ),
+                                dropdownColor: GlassScope.of(context).light
+                                    ? Colors.white
+                                    : GlassScope.of(context).skin.paper,
+                                value: config.timeout.inSeconds,
+                                items: [
+                                  for (final seconds in {
+                                    0,
+                                    30,
+                                    60,
+                                    300,
+                                    900,
+                                    config.timeout.inSeconds,
+                                  })
+                                    DropdownMenuItem(
+                                      value: seconds,
+                                      child: Text(
+                                        seconds == 0
+                                            ? s.immediately
+                                            : seconds == 30
+                                            ? s.lockThirtySeconds
+                                            : '${seconds ~/ 60} ${s.minutes}',
+                                      ),
+                                    ),
+                                ],
+                                onChanged: config.enabled
+                                    ? (v) async {
+                                        if (v == null) return;
+                                        await _secure(() async {
+                                          await saveLockConfig(
+                                            timeoutSeconds: v,
+                                          );
+                                          await _load();
+                                        });
+                                      }
+                                    : null,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                     if (error != null)
@@ -793,25 +820,28 @@ class AboutPage extends StatelessWidget {
               light: true,
               radius: 23,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                  Icons.article_outlined,
-                  color: GlassScope.of(context).link,
-                ),
-                title: Text(
-                  s.licenses,
-                  style: glassText(14, weight: FontWeight.w500),
-                ),
-                trailing: GlassGlyph(
-                  'g869254026',
-                  size: 16,
-                  color: Colors.white.withValues(alpha: 0.576),
-                ),
-                onTap: () => showLicensePage(
-                  context: context,
-                  applicationName: s.brand,
-                  applicationVersion: appVersion,
+              child: Material(
+                type: MaterialType.transparency,
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    Icons.article_outlined,
+                    color: GlassScope.of(context).link,
+                  ),
+                  title: Text(
+                    s.licenses,
+                    style: glassText(14, weight: FontWeight.w500),
+                  ),
+                  trailing: GlassGlyph(
+                    'g869254026',
+                    size: 16,
+                    color: GlassScope.of(context).secondaryInk,
+                  ),
+                  onTap: () => showLicensePage(
+                    context: context,
+                    applicationName: s.brand,
+                    applicationVersion: appVersion,
+                  ),
                 ),
               ),
             ),
@@ -822,120 +852,9 @@ class AboutPage extends StatelessWidget {
   }
 }
 
-/// Compact preview of the two glass colours, matching state 029.
-class GlassSkinChoiceCard extends StatelessWidget {
-  const GlassSkinChoiceCard({
-    super.key,
-    required this.skin,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-  final GlassSkin skin;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final highlight = skin == GlassSkin.ruby
-        ? const Color(0xFFFF8797)
-        : const Color(0xFFB8CCFF);
-    final line = Theme.of(context).colorScheme.outlineVariant;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: AnimatedContainer(
-          duration: Brand.motion(context, Brand.fast),
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: selected ? highlight : line,
-              width: selected ? 2 : 1,
-            ),
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          ),
-          child: Column(
-            children: [
-              Container(
-                height: 56,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      skin.canvas,
-                      Color.alphaBlend(
-                        skin.accent.withValues(alpha: .75),
-                        skin.canvas,
-                      ),
-                    ],
-                  ),
-                ),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    color: skin.accent.withValues(alpha: .55),
-                    border: Border.all(color: Colors.white24),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.home_outlined, size: 14, color: Colors.white),
-                      SizedBox(width: 8),
-                      Icon(
-                        Icons.bar_chart_rounded,
-                        size: 14,
-                        color: Colors.white,
-                      ),
-                      SizedBox(width: 8),
-                      Icon(
-                        Icons.pie_chart_outline,
-                        size: 14,
-                        color: Colors.white,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _ProfileOverviewPage extends StatefulWidget {
-  const _ProfileOverviewPage({
-    required this.db,
-    required this.opaqueNavigation,
-    required this.onChanged,
-  });
+  const _ProfileOverviewPage({required this.db, required this.onChanged});
   final Ledger db;
-  final bool opaqueNavigation;
   final Future<void> Function() onChanged;
 
   @override
@@ -992,7 +911,7 @@ class _ProfileOverviewPageState extends State<_ProfileOverviewPage> {
         .split(RegExp(r'\s+'))
         .where((part) => part.isNotEmpty)
         .take(2);
-    return parts.map((part) => part.substring(0, 1)).join().toUpperCase();
+    return parts.map((part) => part.characters.first).join().toUpperCase();
   }
 
   Future<void> _edit() async {
@@ -1331,8 +1250,6 @@ class _ProfileOverviewPageState extends State<_ProfileOverviewPage> {
                                       MaterialPageRoute(
                                         builder: (_) => AppearancePage(
                                           db: widget.db,
-                                          opaqueNavigation:
-                                              widget.opaqueNavigation,
                                           onChanged: widget.onChanged,
                                         ),
                                       ),
@@ -1349,12 +1266,8 @@ class _ProfileOverviewPageState extends State<_ProfileOverviewPage> {
                                     await Navigator.push(
                                       context,
                                       MaterialPageRoute(
-                                        builder: (_) => AppearancePage(
-                                          db: widget.db,
-                                          opaqueNavigation:
-                                              widget.opaqueNavigation,
-                                          onChanged: widget.onChanged,
-                                        ),
+                                        builder: (_) =>
+                                            LanguagePage(db: widget.db),
                                       ),
                                     );
                                   },
@@ -2002,15 +1915,15 @@ class DefaultAccountPage extends StatefulWidget {
 }
 
 class _DefaultAccountPageState extends State<DefaultAccountPage> {
+  late final active = widget.accounts.where((a) => a['archived'] == 0).toList();
   late int? selected =
-      widget.accounts.where((a) => a['preferred'] == 1).firstOrNull?['id']
-          as int? ??
-      widget.accounts.firstOrNull?['id'] as int?;
+      (active.where((a) => a['preferred'] == 1).firstOrNull ??
+              active.firstOrNull)?['id']
+          as int?;
 
   @override
   Widget build(BuildContext context) {
     final s = AppLocalizations.of(context);
-    final active = widget.accounts.where((a) => a['archived'] == 0).toList();
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: GlassCanvas(
@@ -2043,53 +1956,57 @@ class _DefaultAccountPageState extends State<DefaultAccountPage> {
                       ),
                     ),
                     const SizedBox(height: 20),
-                    GlassPanel(
-                      light: true,
-                      radius: 23,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 3,
-                      ),
-                      child: Column(
-                        children: [
-                          for (var i = 0; i < active.length; i++) ...[
-                            if (i > 0)
-                              Divider(
-                                height: 1,
-                                indent: 49,
-                                color: Colors.white.withValues(alpha: 0.09),
-                              ),
-                            _prefsCell(
-                              context,
-                              icon: Icons.account_balance_outlined,
-                              tint: active[i]['kind'] == 'Credit'
-                                  ? const Color(0xFFBCA0FF)
-                                  : const Color(0xFF8DBEFF),
-                              title: active[i]['name'] as String,
-                              subtitle: active[i]['kind'] as String,
-                              trailing: _radioChoice(
+                    if (active.isEmpty)
+                      Text(s.noAccountsYet)
+                    else
+                      GlassPanel(
+                        light: true,
+                        radius: 23,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 3,
+                        ),
+                        child: Column(
+                          children: [
+                            for (var i = 0; i < active.length; i++) ...[
+                              if (i > 0)
+                                Divider(
+                                  height: 1,
+                                  indent: 49,
+                                  color: Colors.white.withValues(alpha: 0.09),
+                                ),
+                              _prefsCell(
                                 context,
-                                selected == active[i]['id'],
+                                icon: Icons.account_balance_outlined,
+                                tint: active[i]['kind'] == 'Credit'
+                                    ? const Color(0xFFBCA0FF)
+                                    : const Color(0xFF8DBEFF),
+                                title: active[i]['name'] as String,
+                                subtitle: active[i]['kind'] as String,
+                                trailing: _radioChoice(
+                                  context,
+                                  selected == active[i]['id'],
+                                ),
+                                onTap: () => setState(
+                                  () => selected = active[i]['id'] as int,
+                                ),
                               ),
-                              onTap: () => setState(
-                                () => selected = active[i]['id'] as int,
-                              ),
-                            ),
+                            ],
                           ],
-                        ],
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
-                      child: Text(
-                        s.chooseDifferentAccount,
-                        style: glassText(
-                          12.5,
-                          family: 'Inter',
-                          color: GlassScope.of(context).secondaryInk,
                         ),
                       ),
-                    ),
+                    if (active.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
+                        child: Text(
+                          s.chooseDifferentAccount,
+                          style: glassText(
+                            12.5,
+                            family: 'Inter',
+                            color: GlassScope.of(context).secondaryInk,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -2101,7 +2018,7 @@ class _DefaultAccountPageState extends State<DefaultAccountPage> {
                   onPressed: selected == null
                       ? null
                       : () async {
-                          final row = widget.accounts.firstWhere(
+                          final row = active.firstWhere(
                             (a) => a['id'] == selected,
                           );
                           await widget.db.updateAccount(

@@ -2,6 +2,9 @@ package app.paisaro.paisaro
 
 import io.flutter.embedding.android.FlutterFragmentActivity
 import android.app.ActivityManager
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
 import android.content.Context
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -13,6 +16,16 @@ import java.io.ByteArrayOutputStream
 private class DocumentTooLarge : java.io.IOException()
 
 class MainActivity : FlutterFragmentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Android can snapshot the last frame before Flutter paints its cover.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(false)
+        } else {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
     private data class PendingSave(val bytes: ByteArray, val result: MethodChannel.Result)
     private var pendingSave: PendingSave? = null
     private val saveRequest = 0x5041

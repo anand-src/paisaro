@@ -9,7 +9,6 @@ import 'package:paisaro/app/flows.dart';
 import 'package:paisaro/app/lending.dart';
 import 'package:paisaro/app/pin_panel.dart';
 import 'package:paisaro/core/database.dart';
-import 'package:paisaro/core/lock_crypto.dart';
 import 'package:paisaro/core/money.dart';
 import 'package:paisaro/l10n/app_localizations.dart';
 import 'package:paisaro/main.dart';
@@ -173,10 +172,11 @@ void main() {
     expect(find.text('₹500.00'), findsWidgets);
   });
 
-  testWidgets('PIN dots never imply a length beyond what is known', (
+  testWidgets('one masked PIN field stays the same size for every PIN length', (
     tester,
   ) async {
-    Future<void> expectDots(int length) async {
+    Size? initialSize;
+    Future<void> expectField(int length) async {
       await tester.pumpWidget(
         host(
           Scaffold(
@@ -189,15 +189,22 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final expected = length.clamp(pinMinLength, pinMaxLength);
-      expect(find.byKey(ValueKey('pin-dots-$expected')), findsOneWidget);
-      expect(find.byKey(const ValueKey('pin-field')), findsOneWidget);
+      final field = find.byKey(const ValueKey('pin-field'));
+      expect(find.byType(TextField), findsOneWidget);
+      expect(tester.widget<TextField>(field).obscureText, isTrue);
+      expect(tester.widget<TextField>(field).controller!.text.length, length);
+      final panel = find
+          .ancestor(of: field, matching: find.byType(GlassPanel))
+          .first;
+      initialSize ??= tester.getSize(panel);
+      expect(tester.getSize(panel), initialSize);
+      expect(initialSize!.height, greaterThanOrEqualTo(72));
     }
 
-    await expectDots(0);
-    await expectDots(4);
-    await expectDots(5);
-    await expectDots(6);
+    await expectField(0);
+    await expectField(4);
+    await expectField(5);
+    await expectField(6);
   });
 
   testWidgets('archived chip reveals archived accounts on Accounts', (

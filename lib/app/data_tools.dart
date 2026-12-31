@@ -751,24 +751,29 @@ class _ExportBackupPageState extends State<ExportBackupPage> {
                   light: true,
                   child: Column(
                     children: [
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          s.protectWithPassword,
-                          style: accountText(14, weight: FontWeight.w600),
-                        ),
-                        subtitle: Text(
-                          s.backupSensitive,
-                          style: accountText(
-                            12,
-                            family: 'Inter',
-                            color: accountMutedColor(context),
+                      Material(
+                        type: MaterialType.transparency,
+                        child: SwitchListTile(
+                          activeTrackColor: GlassScope.of(context).skin.accent,
+                          activeThumbColor: Colors.white,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            s.protectWithPassword,
+                            style: accountText(14, weight: FontWeight.w600),
                           ),
+                          subtitle: Text(
+                            s.backupSensitive,
+                            style: accountText(
+                              12,
+                              family: 'Inter',
+                              color: accountMutedColor(context),
+                            ),
+                          ),
+                          value: protect,
+                          onChanged: busy
+                              ? null
+                              : (value) => setState(() => protect = value),
                         ),
-                        value: protect,
-                        onChanged: busy
-                            ? null
-                            : (value) => setState(() => protect = value),
                       ),
                       if (protect) ...[
                         TextField(
@@ -1604,7 +1609,9 @@ class CsvPage extends StatefulWidget {
   final int? initialAccount;
   final HistoryScope? initialScope;
   final VoidCallback? onHistory;
+  final Future<Uint8List?> Function()? pickCsv;
   const CsvPage({
+    this.pickCsv,
     super.key,
     required this.db,
     required this.onChanged,
@@ -1686,8 +1693,16 @@ class _CsvPageState extends State<CsvPage> {
       error = null;
     });
     try {
-      final bytes = await _pickBytes(s, maxBytes: maxCsvBytes);
+      final bytes =
+          await (widget.pickCsv?.call() ??
+              _pickBytes(s, maxBytes: maxCsvBytes));
       if (bytes == null || !mounted) return;
+      setState(() {
+        version++;
+        table = null;
+        map = null;
+        plan = null;
+      });
       final parsed = await parseCsvBytes(bytes);
       if (!mounted) return;
       if (parsed.headers.isEmpty) {
@@ -1701,6 +1716,13 @@ class _CsvPageState extends State<CsvPage> {
         error = null;
       });
       await _recompute();
+    } on JsonInsteadOfCsv {
+      if (!mounted) return;
+      final message = s.localeName.startsWith('hi')
+          ? 'यह JSON फ़ाइल है। CSV चुनें या बैकअप के लिए “${s.restoreBackup}” इस्तेमाल करें।'
+          : 'This is a JSON file. Choose a CSV file or use “${s.restoreBackup}” for a backup.';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
     } on CsvLimitException {
       if (mounted) setState(() => error = s.csvTooLarge);
     } on BackupException catch (e) {
@@ -1885,14 +1907,40 @@ class _CsvPageState extends State<CsvPage> {
     _ => s.csvCategory,
   };
 
+  InputDecoration _fieldStyle(String label) {
+    final scope = GlassScope.of(context);
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(color: scope.hairline),
+    );
+    return InputDecoration(
+      labelText: label,
+      labelStyle: glassText(14, color: scope.secondaryInk),
+      floatingLabelStyle: glassText(16, color: scope.link),
+      filled: true,
+      fillColor: scope.ink.withValues(alpha: .04),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      enabledBorder: border,
+      focusedBorder: border.copyWith(borderSide: BorderSide(color: scope.link)),
+    );
+  }
+
   Widget _mappingRow(String label, int? current, void Function(int?) update) =>
       Padding(
-        padding: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.only(bottom: 16),
         child: DropdownButtonFormField<int?>(
           key: ValueKey('$label-$current-${table?.hashCode}'),
           initialValue: current,
           isExpanded: true,
-          decoration: InputDecoration(labelText: label),
+          decoration: _fieldStyle(label),
+          style: glassText(15, color: GlassScope.of(context).ink),
+          dropdownColor: GlassScope.of(context).light
+              ? Colors.white
+              : GlassScope.of(context).skin.paper,
+          hint: Text(
+            s.ignore,
+            style: glassText(15, color: GlassScope.of(context).ink),
+          ),
           items: [
             DropdownMenuItem<int?>(value: null, child: Text(s.ignore)),
             for (var i = 0; i < (table?.headers.length ?? 0); i++)
@@ -1900,6 +1948,8 @@ class _CsvPageState extends State<CsvPage> {
                 value: i,
                 child: Text(
                   table!.headers[i].isEmpty ? '${i + 1}' : table!.headers[i],
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
           ],
@@ -1914,6 +1964,22 @@ class _CsvPageState extends State<CsvPage> {
 
   @override
   Widget build(BuildContext context) {
+    final scope = GlassScope.of(context);
+    final accent = scope.light ? scope.link : scope.skin.accent;
+    final primary = FilledButton.styleFrom(
+      backgroundColor: accent,
+      foregroundColor: Colors.white,
+      disabledBackgroundColor: scope.ink.withValues(alpha: .08),
+      disabledForegroundColor: scope.secondaryInk,
+      minimumSize: const Size(0, 52),
+      shape: const StadiumBorder(),
+    );
+    final secondary = OutlinedButton.styleFrom(
+      foregroundColor: scope.link,
+      minimumSize: const Size(0, 52),
+      side: BorderSide(color: scope.link.withValues(alpha: .4)),
+      shape: const StadiumBorder(),
+    );
     final material = MaterialLocalizations.of(context);
     final currentTable = table;
     final currentMap = map;
@@ -1924,13 +1990,17 @@ class _CsvPageState extends State<CsvPage> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 21),
             child: AccountTopBar(
-              title: s.csvImportExport,
+              title:
+                  MediaQuery.textScalerOf(context).scale(18) * 12 >
+                      MediaQuery.sizeOf(context).width - 138
+                  ? 'CSV'
+                  : s.csvImportExport,
               onBack: () => Navigator.maybePop(context),
             ),
           ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(21, 8, 21, 20),
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
               children: [
                 if (error != null) ...[
                   GlassPanel(
@@ -1972,10 +2042,11 @@ class _CsvPageState extends State<CsvPage> {
                         const SizedBox(height: 8),
                       ],
                       OutlinedButton.icon(
+                        style: secondary,
                         icon: const Icon(Icons.date_range),
                         label: Text(
                           exportRange == null
-                              ? s.all
+                              ? '${s.dateRange} · ${s.all}'
                               : '${material.formatShortDate(exportRange!.start)} – ${material.formatShortDate(exportRange!.end)}',
                         ),
                         onPressed: () async {
@@ -1990,25 +2061,34 @@ class _CsvPageState extends State<CsvPage> {
                           }
                         },
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 16),
                       DropdownButtonFormField<int>(
                         key: ValueKey(exportAccount),
                         initialValue: exportAccount ?? 0,
                         isExpanded: true,
-                        decoration: InputDecoration(labelText: s.account),
+                        decoration: _fieldStyle(s.account),
+                        style: glassText(15, color: scope.ink),
+                        dropdownColor: scope.light
+                            ? Colors.white
+                            : scope.skin.paper,
                         items: [
                           DropdownMenuItem(value: 0, child: Text(s.all)),
                           for (final entry in accounts.entries)
                             DropdownMenuItem(
                               value: entry.key,
-                              child: Text(entry.value),
+                              child: Text(
+                                entry.value,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                         ],
                         onChanged: (v) =>
                             setState(() => exportAccount = v == 0 ? null : v),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 16),
                       FilledButton.icon(
+                        style: primary,
                         onPressed: busy ? null : _export,
                         icon: const Icon(Icons.download),
                         label: Text(s.exportCsv),
@@ -2016,7 +2096,7 @@ class _CsvPageState extends State<CsvPage> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 24),
                 AccountSectionTitle(s.importCsv),
                 GlassPanel(
                   light: true,
@@ -2024,21 +2104,22 @@ class _CsvPageState extends State<CsvPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       OutlinedButton.icon(
+                        style: secondary,
                         onPressed: busy ? null : _pick,
                         icon: const Icon(Icons.upload),
                         label: Text(s.chooseFile),
                       ),
                       if (busy) ...[
                         const SizedBox(height: 8),
-                        const LinearProgressIndicator(),
+                        LinearProgressIndicator(color: scope.link),
                       ],
                       if (currentTable != null && currentMap != null) ...[
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 24),
                         Text(
                           s.columnMapping,
                           style: accountText(13, weight: FontWeight.w600),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 16),
                         _mappingRow(
                           s.dateColumn,
                           currentMap.date,
@@ -2096,39 +2177,41 @@ class _CsvPageState extends State<CsvPage> {
                   ),
                 ),
                 if (currentPlan != null) ...[
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 24),
                   AccountSectionTitle(s.restorePreview),
                   GlassPanel(
                     light: true,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 4,
-                          children: [
-                            Chip(
-                              label: Text(
-                                '${s.rowsTotal}: ${currentPlan.total}',
-                              ),
+                        for (final (label, value) in [
+                          (s.rowsTotal, currentPlan.total),
+                          (s.validRows, currentPlan.valid.length),
+                          (s.duplicateRows, currentPlan.duplicates),
+                          (s.invalidRows, currentPlan.invalid.length),
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    label,
+                                    style: accountMuted(context, 14),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Text(
+                                  '$value',
+                                  style: accountText(
+                                    15,
+                                    weight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
                             ),
-                            Chip(
-                              label: Text(
-                                '${s.validRows}: ${currentPlan.valid.length}',
-                              ),
-                            ),
-                            Chip(
-                              label: Text(
-                                '${s.duplicateRows}: ${currentPlan.duplicates}',
-                              ),
-                            ),
-                            Chip(
-                              label: Text(
-                                '${s.invalidRows}: ${currentPlan.invalid.length}',
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        Divider(height: 24, color: scope.hairline),
                         for (final record in currentPlan.valid.take(10))
                           ListTile(
                             dense: true,
@@ -2153,6 +2236,7 @@ class _CsvPageState extends State<CsvPage> {
                           ),
                         const SizedBox(height: 8),
                         FilledButton.icon(
+                          style: primary,
                           onPressed: busy || currentPlan.valid.isEmpty
                               ? null
                               : _apply,

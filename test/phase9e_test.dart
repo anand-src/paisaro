@@ -387,11 +387,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(lockController.session.phase, LockPhase.locked);
-
-    // Unlock, then pull the notification shade (transient inactive).
-    await tester.tap(find.byIcon(Icons.fingerprint));
-    await tester.pumpAndSettle();
+    // Enabled biometrics unlock automatically before the shade is pulled.
     expect(lockController.session.phase, LockPhase.unlocked);
     expect(find.text('secret-ledger-amount').hitTestable(), findsOneWidget);
 

@@ -55,7 +55,22 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(prompts, 1);
+      expect(lockController.session.phase, LockPhase.unlocked);
+      // Timeout zero requires a new prompt on return. Cancelling it must
+      // not trigger another prompt when the system dialog returns focus.
+      biometricResult = false;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(prompts, 2);
       expect(lockController.session.phase, LockPhase.locked);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(prompts, 2);
+      expect(find.byKey(const ValueKey('pin-field')), findsOneWidget);
+      biometricResult = true;
       await tester.tap(find.byIcon(Icons.fingerprint));
       await tester.pumpAndSettle();
       expect(lockController.session.phase, LockPhase.unlocked);
@@ -91,7 +106,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.fingerprint));
       await tester.pumpAndSettle();
       expect(authorized, isTrue);
-      expect(prompts, 4);
+      expect(prompts, 6);
       expect(lockController.session.phase, LockPhase.unlocked);
       await tester.pumpWidget(const SizedBox.shrink());
     },

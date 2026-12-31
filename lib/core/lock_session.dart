@@ -27,7 +27,7 @@ class LockSession {
   }
 
   bool get checking => phase == LockPhase.authenticating;
-  bool get protected => (enabled && !foreground) || phase != LockPhase.unlocked;
+  bool get protected => !foreground || phase != LockPhase.unlocked;
   void configure({
     required bool enabled,
     required Duration timeout,

@@ -247,6 +247,34 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
   String pin = '';
   String? error;
   int generation = 0;
+  bool _autoPromptPending = true;
+
+  // A native prompt itself causes lifecycle transitions. Consume the request
+  // before launching it so a cancellation always leaves the PIN accessible.
+  void _maybePrompt() {
+    if (!_autoPromptPending ||
+        !session.foreground ||
+        session.phase != LockPhase.locked ||
+        !config.enabled ||
+        !config.biometric ||
+        lockController.challengePending) {
+      return;
+    }
+    _autoPromptPending = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !session.foreground ||
+          !config.enabled ||
+          !config.biometric ||
+          session.phase != LockPhase.locked ||
+          lockController.challengePending ||
+          pin.isNotEmpty) {
+        return;
+      }
+      unawaited(_check(true));
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -255,6 +283,10 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
     lockController.requests.addListener(_lock);
     lockController.changes.addListener(_reload);
     session.start();
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
+      session.inactive();
+    }
     _load(initial: true);
   }
 
@@ -289,6 +321,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
         );
         error = null;
       });
+      if (initial) _maybePrompt();
     } catch (_) {
       if (mounted && version == generation) {
         setState(() => session.failClosed());
@@ -325,21 +358,29 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
         }
       } else if (state == AppLifecycleState.paused ||
           state == AppLifecycleState.hidden) {
+        if (!session.checking && !lockController.challengePending) {
+          _autoPromptPending = true;
+        }
+        pin = '';
         session.background();
       } else {
         session.inactive();
       }
     });
+    if (state == AppLifecycleState.resumed) _maybePrompt();
     if (session.protected) FocusManager.instance.primaryFocus?.unfocus();
   }
 
   Future<void> _check(bool biometric) async {
     if (!session.beginAuthentication(biometric: biometric)) return;
+    _autoPromptPending = false;
     final ticket = session.authenticationTicket!;
     setState(() => error = null);
     try {
       final ok = biometric
-          ? await authenticateBiometric(AppLocalizations.of(context).enterPin)
+          ? await authenticateBiometric(
+              AppLocalizations.of(context).useBiometrics,
+            )
           : await verifyStoredPin(pin);
       if (!mounted) return;
       setState(() {
@@ -465,16 +506,18 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
 }
 
 /// Opaque, theme-matched cover shown while the app is inactive/backgrounded
-/// and protection is required (notification shade, system prompts, Recents).
+/// even when the user has disabled App Lock.
 /// It intentionally shows neither the launch logo nor any financial content:
-/// the OS task snapshot taken in this state is therefore safe to display.
+/// Android also prevents snapshots before this frame is painted.
 /// Genuine cold-start branding is unaffected.
 class _PrivatePreview extends StatelessWidget {
   const _PrivatePreview();
 
   @override
   Widget build(BuildContext context) => ColoredBox(
-    color: Theme.of(context).scaffoldBackgroundColor,
+    color: GlassScope.of(context).light
+        ? GlassScope.of(context).lightCanvas
+        : GlassScope.of(context).skin.canvas,
     child: const SizedBox.expand(),
   );
 }

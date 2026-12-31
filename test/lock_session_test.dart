@@ -18,12 +18,12 @@ void main() {
     session.finishAuthentication(true);
   }
 
-  test('preview remains visible only when the app lock is disabled', () {
+  test('preview is private with or without app lock', () {
     session.configure(enabled: false, timeout: Duration.zero);
     session.inactive();
-    expect(session.protected, isFalse);
+    expect(session.protected, isTrue);
     session.background();
-    expect(session.protected, isFalse);
+    expect(session.protected, isTrue);
     session.resume();
     session.configure(enabled: true, timeout: Duration.zero, initial: true);
     unlock();

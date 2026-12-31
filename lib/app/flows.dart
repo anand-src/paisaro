@@ -4034,31 +4034,27 @@ class _FiltersSheetState extends State<FiltersSheet> {
   );
 
   Widget _chip(String label, bool selected, VoidCallback onTap) =>
-      GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-          decoration: BoxDecoration(
-            color: selected ? accountSkin(context).accent : Colors.transparent,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: selected
-                  ? accountSkin(context).accent
-                  : Colors.white.withValues(alpha: .14),
-            ),
-          ),
-          child: Text(
-            label,
-            style: accountText(
-              12.5,
-              weight: FontWeight.w500,
-              color: selected
-                  ? Colors.white
-                  : Colors.white.withValues(alpha: .82),
-            ),
-          ),
-        ),
+      SearchFilterChip(label: label, selected: selected, onTap: onTap);
+
+  Widget _fieldPair(Widget first, Widget second) => LayoutBuilder(
+    builder: (context, box) {
+      // Preserve room for the date, calendar tile and chevron at large scales.
+      if (box.maxWidth <
+          340 * MediaQuery.textScalerOf(context).scale(12) / 12) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [first, const SizedBox(height: 12), second],
+        );
+      }
+      return Row(
+        children: [
+          Expanded(child: first),
+          const SizedBox(width: 12),
+          Expanded(child: second),
+        ],
       );
+    },
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -4110,7 +4106,9 @@ class _FiltersSheetState extends State<FiltersSheet> {
                     ),
                   ),
                   SizedBox(
-                    width: 48,
+                    width: MediaQuery.textScalerOf(context)
+                        .scale(40)
+                        .clamp(48.0, 84.0),
                     child: TextButton(
                       onPressed: () =>
                           Navigator.pop(context, _draft(cleared: true)),
@@ -4120,10 +4118,7 @@ class _FiltersSheetState extends State<FiltersSheet> {
                       ),
                       child: Text(
                         'Reset',
-                        style: accountText(
-                          12.5,
-                          color: accountLink(context),
-                        ),
+                        style: accountText(12.5, color: accountLink(context)),
                       ),
                     ),
                   ),
@@ -4175,83 +4170,75 @@ class _FiltersSheetState extends State<FiltersSheet> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _fieldCell(
-                        'From',
-                        range == null
-                            ? 'Any date'
-                            : MaterialLocalizations.of(context)
-                                  .formatMediumDate(range!.start),
-                        () => _pickDate(true),
-                        glyph: 'g6268583ae',
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _fieldCell(
-                        'To',
-                        range == null
-                            ? 'Any date'
-                            : MaterialLocalizations.of(context)
-                                  .formatMediumDate(range!.end),
-                        () => _pickDate(false),
-                        glyph: 'g6268583ae',
-                      ),
-                    ),
-                  ],
+                _fieldPair(
+                  _fieldCell(
+                    'From',
+                    range == null
+                        ? 'Any date'
+                        : MaterialLocalizations.of(context)
+                              .formatMediumDate(range!.start),
+                    () => _pickDate(true),
+                    glyph: 'g6268583ae',
+                  ),
+                  _fieldCell(
+                    'To',
+                    range == null
+                        ? 'Any date'
+                        : MaterialLocalizations.of(context)
+                              .formatMediumDate(range!.end),
+                    () => _pickDate(false),
+                    glyph: 'g6268583ae',
+                  ),
                 ),
                 const SizedBox(height: 20),
                 _section('Amount range'),
-                Row(
-                  children: [
-                    Expanded(
-                      child: GlassPanel(
-                        light: true,
-                        radius: 18,
-                        padding: const EdgeInsets.fromLTRB(14, 5, 14, 5),
-                        child: TextField(
-                          controller: minimum,
-                          key: const ValueKey('filter-minimum'),
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          style: accountText(15),
-                          decoration: GlassInputDecoration(
-                            labelText: 'Minimum',
-                            prefixText: '₹ ',
-                            isDense: true,
-                            labelStyle: accountMuted(context, 12),
-                            prefixStyle: accountMuted(context, 14),
-                          ),
+                _fieldPair(
+                  GlassPanel(
+                    light: true,
+                    radius: 18,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: TextField(
+                      controller: minimum,
+                      key: const ValueKey('filter-minimum'),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      style: accountText(15),
+                      decoration: GlassInputDecoration(
+                        labelText: 'Minimum',
+                        prefixText: '₹ ',
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 12,
                         ),
+                        labelStyle: accountMuted(context, 12),
+                        prefixStyle: accountMuted(context, 14),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: GlassPanel(
-                        light: true,
-                        radius: 18,
-                        padding: const EdgeInsets.fromLTRB(14, 5, 14, 5),
-                        child: TextField(
-                          controller: maximum,
-                          key: const ValueKey('filter-maximum'),
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          style: accountText(15),
-                          decoration: GlassInputDecoration(
-                            labelText: 'Maximum',
-                            prefixText: '₹ ',
-                            isDense: true,
-                            labelStyle: accountMuted(context, 12),
-                            prefixStyle: accountMuted(context, 14),
-                          ),
+                  ),
+                  GlassPanel(
+                    light: true,
+                    radius: 18,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: TextField(
+                      controller: maximum,
+                      key: const ValueKey('filter-maximum'),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      style: accountText(15),
+                      decoration: GlassInputDecoration(
+                        labelText: 'Maximum',
+                        prefixText: '₹ ',
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 12,
                         ),
+                        labelStyle: accountMuted(context, 12),
+                        prefixStyle: accountMuted(context, 14),
                       ),
                     ),
-                  ],
+                  ),
                 ),
                 const SizedBox(height: 20),
                 _section('Narrow results'),
@@ -4363,7 +4350,7 @@ class _FiltersSheetState extends State<FiltersSheet> {
   }) => GlassPanel(
     light: true,
     radius: 18,
-    padding: EdgeInsets.zero,
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
     child: AccountCell(
       title: label,
       subtitle: value,
@@ -4372,4 +4359,67 @@ class _FiltersSheetState extends State<FiltersSheet> {
       onTap: onTap,
     ),
   );
+}
+
+/// The filter sheet and the search summary share the same tap target and ink.
+class SearchFilterChip extends StatelessWidget {
+  const SearchFilterChip({
+    super.key,
+    required this.label,
+    this.selected,
+    this.onTap,
+  });
+
+  final String label;
+  final bool? selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = GlassScope.of(context);
+    final active = selected == true;
+    final face = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Center(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: accountText(
+            12.5,
+            weight: FontWeight.w500,
+            color: active ? Colors.white : scope.ink,
+          ),
+        ),
+      ),
+    );
+    final surface = active
+        ? Material(
+            color: scope.light
+                ? Theme.of(context).colorScheme.primary
+                : scope.skin.accent,
+            borderRadius: BorderRadius.circular(24),
+            child: face,
+          )
+        : GlassPanel(
+            light: true,
+            radius: 24,
+            padding: EdgeInsets.zero,
+            child: face,
+          );
+    // The period menu owns its gesture and semantics.
+    return onTap == null
+        ? ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            child: surface,
+          )
+        : GlassTap(
+            onTap: onTap,
+            selected: selected,
+            label: label,
+            child: surface,
+          );
+  }
 }

@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paisaro/app/design.dart';
+import 'package:paisaro_glass/paisaro_glass.dart';
 import 'package:paisaro/app/pin_panel.dart';
 import 'package:paisaro/app/data_tools.dart';
 import 'package:paisaro/app/loan_screens.dart';
@@ -31,7 +32,13 @@ void main() {
     }
   });
   for (final dark in [false, true]) {
-    for (final page in ['lock', 'backup', 'loan-form', 'loan-custom']) {
+    for (final page in [
+      'lock',
+      'pin-setup',
+      'backup',
+      'loan-form',
+      'loan-custom',
+    ]) {
       testWidgets('render $page ${dark ? 'dark' : 'light'} at 393dp', (
         tester,
       ) async {
@@ -51,8 +58,10 @@ void main() {
             value: '',
             onChanged: (_) {},
             onUnlock: () {},
+            autofocus: false,
             onBiometric: () {},
           ),
+          'pin-setup' => const PinSetupPage(),
           'backup' => BackupPage(db: db, onChanged: () async {}),
           _ => LoansPage(db: db, money: rupees),
         };
@@ -61,8 +70,14 @@ void main() {
             theme: Brand.theme(dark ? Brightness.dark : Brightness.light),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            builder: (context, child) =>
-                RepaintBoundary(key: key, child: child!),
+            builder: (context, child) => RepaintBoundary(
+              key: key,
+              child: GlassScope(
+                skin: GlassSkin.ruby,
+                brightness: dark ? Brightness.dark : Brightness.light,
+                child: child!,
+              ),
+            ),
             home: child,
           ),
         );
@@ -70,6 +85,11 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 100)),
         );
         await tester.pumpAndSettle();
+        if (page == 'pin-setup') {
+          await tester.enterText(find.byType(TextField), '1234');
+          await tester.pumpAndSettle();
+          expect(find.text('Next'), findsOneWidget);
+        }
         if (page.startsWith('loan-')) {
           // An empty loan list keeps one Add action and hides the FAB.
           final fab = find.byType(FloatingActionButton);

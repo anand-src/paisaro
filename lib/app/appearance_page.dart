@@ -12,14 +12,8 @@ import 'prefs.dart';
 /// Changes are a local draft until Apply. Back/cancel leaves the saved
 /// preferences untouched.
 class AppearancePage extends ConsumerStatefulWidget {
-  const AppearancePage({
-    super.key,
-    required this.db,
-    required this.opaqueNavigation,
-    this.onChanged,
-  });
+  const AppearancePage({super.key, required this.db, this.onChanged});
   final Ledger db;
-  final bool opaqueNavigation;
   final Future<void> Function()? onChanged;
 
   @override
@@ -29,8 +23,6 @@ class AppearancePage extends ConsumerStatefulWidget {
 class _AppearancePageState extends ConsumerState<AppearancePage> {
   late ThemeMode theme;
   late GlassSkin skin;
-  late bool opaque;
-  late String locale;
   bool busy = false;
 
   AppLocalizations get s => AppLocalizations.of(context);
@@ -41,53 +33,38 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
     super.initState();
     theme = ref.read(appearance);
     skin = ref.read(glassSkin);
-    locale = ref.read(language);
-    opaque = widget.opaqueNavigation;
   }
 
   Future<void> _apply() async {
     if (busy) return;
     setState(() => busy = true);
-    ref.read(appearance.notifier).change(theme);
-    ref.read(glassSkin.notifier).change(skin);
-    ref.read(language.notifier).change(locale);
-    await widget.db.setting('theme', theme.name);
-    await widget.db.setting('glass_skin', skin.name);
-    await StartupSkinHint.write(skin);
-    await widget.db.setting('language', locale);
-    await widget.db.setting('opaque_navigation', opaque.toString());
-    await widget.onChanged?.call();
-    if (mounted) Navigator.pop(context);
+    final nextTheme = theme;
+    final nextSkin = skin;
+    try {
+      await widget.db.transaction(() async {
+        await widget.db.setting('theme', nextTheme.name);
+        await widget.db.setting('glass_skin', nextSkin.name);
+      });
+      await StartupSkinHint.write(nextSkin);
+      if (!mounted) return;
+      ref.read(appearance.notifier).change(nextTheme);
+      ref.read(glassSkin.notifier).change(nextSkin);
+      await widget.onChanged?.call();
+      if (mounted) Navigator.pop(context);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => busy = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(s.failed)));
+    }
   }
 
-  Widget _panel(Widget child, {bool filled = false, EdgeInsets? padding}) {
-    return GlassPanel(
-      light: true,
-      filled: filled,
-      radius: 23,
-      padding: padding ?? const EdgeInsets.all(14),
-      child: child,
-    );
-  }
-
-  Widget _heading(String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
-    child: Text(
-      text,
-      style: TextStyle(
-        fontSize: 18,
-        fontWeight: FontWeight.w700,
-        color: Theme.of(context).colorScheme.onSurface,
-      ),
-    ),
-  );
+  Color _accent(GlassSkin option) => dark ? option.link : option.accent;
 
   Widget _phone(ThemeMode mode) {
     final selected = theme == mode;
     final label = [s.system, s.light, s.dark][mode.index];
-    final accent = skin == GlassSkin.ruby
-        ? const Color(0xFFFF8797)
-        : const Color(0xFFB8CCFF);
+    final accent = _accent(skin);
     final ruby = skin == GlassSkin.ruby;
     final colors = switch (mode) {
       ThemeMode.light =>
@@ -129,9 +106,7 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
                       color: selected
-                          ? (dark
-                                ? accent
-                                : Theme.of(context).colorScheme.primary)
+                          ? accent
                           : (dark
                                 ? Colors.white24
                                 : Theme.of(context).colorScheme.outlineVariant),
@@ -185,13 +160,7 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
                     ),
                     if (selected) ...[
                       const SizedBox(width: 3),
-                      Icon(
-                        Icons.check,
-                        size: 13,
-                        color: dark
-                            ? accent
-                            : Theme.of(context).colorScheme.primary,
-                      ),
+                      Icon(Icons.check, size: 13, color: accent),
                     ],
                   ],
                 ),
@@ -205,100 +174,39 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
 
   Widget _glassChoice(GlassSkin option) {
     final selected = skin == option;
-    final accent = option == GlassSkin.ruby
-        ? const Color(0xFFFF8797)
-        : const Color(0xFFB8CCFF);
-    final label = option == GlassSkin.ruby ? s.rubyBlack : s.cobaltBlue;
-    return Expanded(
-      child: Semantics(
-        button: true,
-        selected: selected,
-        label: label,
-        child: InkWell(
-          onTap: () => setState(() => skin = option),
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: selected
-                    ? accent
-                    : (dark
-                          ? Colors.white24
-                          : Theme.of(context).colorScheme.outlineVariant),
-                width: selected ? 2 : 1,
+    final scope = GlassScope.of(context);
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: InkWell(
+        onTap: () => setState(() => skin = option),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: option.accent,
+                ),
               ),
-              color: dark ? const Color(0x33101018) : null,
-            ),
-            child: Column(
-              children: [
-                Container(
-                  height: 54,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        option.canvas,
-                        Color.alphaBlend(
-                          option.accent.withValues(alpha: .75),
-                          option.canvas,
-                        ),
-                      ],
-                    ),
-                  ),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-                      color: option.accent.withValues(alpha: .55),
-                      border: Border.all(color: Colors.white24),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.home_outlined,
-                          size: 14,
-                          color: Colors.white,
-                        ),
-                        SizedBox(width: 8),
-                        Icon(
-                          Icons.bar_chart_rounded,
-                          size: 14,
-                          color: Colors.white,
-                        ),
-                        SizedBox(width: 8),
-                        Icon(
-                          Icons.pie_chart_outline,
-                          size: 14,
-                          color: Colors.white,
-                        ),
-                      ],
-                    ),
-                  ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  option == GlassSkin.ruby ? s.rubyBlack : s.cobaltBlue,
+                  style: glassText(15, color: scope.ink),
                 ),
-                const SizedBox(height: 7),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: dark
-                        ? Colors.white
-                        : Theme.of(context).colorScheme.onSurface,
-                  ),
-                ),
-              ],
-            ),
+              ),
+              Icon(
+                selected
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked,
+                size: 22,
+                color: selected ? _accent(option) : scope.secondaryInk,
+              ),
+            ],
           ),
         ),
       ),
@@ -307,133 +215,115 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
 
   @override
   Widget build(BuildContext context) {
-    final ink = dark ? Colors.white : Theme.of(context).colorScheme.onSurface;
-    final muted = dark
-        ? const Color(0xFFB9B3BE)
-        : Theme.of(context).colorScheme.onSurfaceVariant;
-    return Scaffold(
-      appBar: AppBar(
-        centerTitle: true,
-        title: Text(s.appearance),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Center(
-              child: Text(
-                [s.system, s.light, s.dark][theme.index],
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: dark ? const Color(0xFFFF8797) : null,
-                ),
-              ),
+    final scope = GlassScope.of(context);
+    return PopScope(
+      canPop: !busy,
+      child: GlassCanvas(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            title: Text(
+              s.appearance,
+              style: glassText(22, weight: FontWeight.w600, color: scope.ink),
             ),
+            foregroundColor: scope.ink,
+            backgroundColor: Colors.transparent,
+            scrolledUnderElevation: 0,
           ),
-        ],
-      ),
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          0,
-          20,
-          18 + MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        children: [
-          _heading(s.appearance),
-          _panel(
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _phone(ThemeMode.system),
-                const SizedBox(width: 10),
-                _phone(ThemeMode.light),
-                const SizedBox(width: 10),
-                _phone(ThemeMode.dark),
-              ],
-            ),
-          ),
-          _heading(s.glassColour),
-          Row(
-            children: [
-              _glassChoice(GlassSkin.ruby),
-              const SizedBox(width: 12),
-              _glassChoice(GlassSkin.cobalt),
-            ],
-          ),
-          const SizedBox(height: 18),
-          _heading(s.navigation),
-          _panel(
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              secondary: Icon(Icons.layers_outlined, color: muted),
-              title: Text(s.opaqueNavigation, style: TextStyle(color: ink)),
-              subtitle: Text(
-                s.opaqueNavigationHelp,
-                style: TextStyle(color: muted),
-              ),
-              value: opaque,
-              onChanged: (value) => setState(() => opaque = value),
-            ),
-          ),
-          const SizedBox(height: 18),
-          _heading(s.language),
-          _panel(
-            Row(
-              children: [
-                Icon(Icons.language, color: muted),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: DropdownButton<String>(
-                    isExpanded: true,
-                    underline: const SizedBox.shrink(),
-                    value: locale,
-                    // Explicit app font: the dropdown otherwise inherits the
-                    // platform default instead of Inter/Devanagari.
-                    style: TextStyle(
-                      color: ink,
-                      fontFamily: 'Inter',
-                      fontFamilyFallback: const ['NotoSansDevanagari'],
+          body: SafeArea(
+            top: false,
+            child: AbsorbPointer(
+              absorbing: busy,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                children: [
+                  GlassPanel(
+                    light: true,
+                    radius: 20,
+                    padding: const EdgeInsets.all(16),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child:
+                          MediaQuery.textScalerOf(context).scale(12) * 18 >
+                              MediaQuery.sizeOf(context).width - 96
+                          ? Column(
+                              children: [
+                                for (final mode in ThemeMode.values)
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Text(
+                                      [s.system, s.light, s.dark][mode.index],
+                                      style: glassText(15, color: scope.ink),
+                                    ),
+                                    selected: theme == mode,
+                                    trailing: Icon(
+                                      theme == mode
+                                          ? Icons.check_circle_rounded
+                                          : Icons.radio_button_unchecked,
+                                      color: theme == mode
+                                          ? _accent(skin)
+                                          : scope.secondaryInk,
+                                    ),
+                                    onTap: () => setState(() => theme = mode),
+                                  ),
+                              ],
+                            )
+                          : Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _phone(ThemeMode.system),
+                                const SizedBox(width: 12),
+                                _phone(ThemeMode.light),
+                                const SizedBox(width: 12),
+                                _phone(ThemeMode.dark),
+                              ],
+                            ),
                     ),
-                    items: [
-                      DropdownMenuItem(
-                        value: 'en',
-                        child: Text(
-                          s.english,
-                          style: TextStyle(
-                            color: ink,
-                            fontFamily: 'Inter',
-                            fontFamilyFallback: const ['NotoSansDevanagari'],
-                          ),
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: 'hi',
-                        child: Text(
-                          s.hindi,
-                          style: TextStyle(
-                            color: ink,
-                            fontFamily: 'Inter',
-                            fontFamilyFallback: const ['NotoSansDevanagari'],
-                          ),
-                        ),
-                      ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) setState(() => locale = value);
-                    },
                   ),
-                ),
-              ],
+                  const SizedBox(height: 24),
+                  Text(
+                    s.glassColour,
+                    style: glassText(
+                      16,
+                      weight: FontWeight.w600,
+                      color: scope.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  GlassPanel(
+                    light: true,
+                    radius: 20,
+                    padding: EdgeInsets.zero,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      clipBehavior: Clip.antiAlias,
+                      borderRadius: BorderRadius.circular(20),
+                      child: Column(
+                        children: [
+                          _glassChoice(GlassSkin.ruby),
+                          Divider(
+                            height: 1,
+                            indent: 60,
+                            endIndent: 16,
+                            color: scope.hairline,
+                          ),
+                          _glassChoice(GlassSkin.cobalt),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  GlassAction(
+                    text: s.applyAppearance,
+                    busy: busy,
+                    leading: const GlassGlyph('g38e28494f', size: 20),
+                    onPressed: busy ? null : _apply,
+                  ),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 22),
-          GlassAction(
-            text: s.applyAppearance,
-            busy: busy,
-            leading: const GlassGlyph('g34fcf2b4f', size: 20),
-            onPressed: busy ? null : _apply,
-          ),
-        ],
+        ),
       ),
     );
   }

@@ -118,12 +118,20 @@ Future<CsvTable> parseCsvBytes(Uint8List bytes) async {
   return Isolate.run(() => parseCsv(utf8.decode(bytes)));
 }
 
+class JsonInsteadOfCsv implements Exception {
+  const JsonInsteadOfCsv();
+}
+
 /// Parses text into a header row plus data rows. A UTF-8 BOM is ignored.
 CsvTable parseCsv(String text) {
   final clean = text
       .replaceFirst('\ufeff', '')
       .replaceAll('\r\n', '\n')
       .replaceAll('\r', '\n');
+  // A backup is a single JSON object. Never show its contents as headings.
+  if (RegExp(r'^\s*(?:\[\s*)?\{\s*"[^"]+"\s*:').hasMatch(clean)) {
+    throw const JsonInsteadOfCsv();
+  }
   var cellsRead = 0;
   var rowsRead = 0;
   final raw = CsvDecoder(

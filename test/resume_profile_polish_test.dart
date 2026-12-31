@@ -49,7 +49,7 @@ void main() {
   });
 
   testWidgets(
-    'disabled app lock keeps its preview and resumes without losing child',
+    'disabled app lock hides its preview and resumes without losing child',
     (tester) async {
       const storage = FlutterSecureStorage();
       await storage.deleteAll();
@@ -66,7 +66,8 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       await tester.pump();
       expect(find.byType(CircularProgressIndicator), findsNothing);
-      expect(lockController.session.protected, isFalse);
+      expect(lockController.session.protected, isTrue);
+      expect(find.text('Private content').hitTestable(), findsNothing);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
